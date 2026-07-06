@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Passport Photo Maker</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="light-theme">
+    <!-- Glowing background blobs for modern visual depth -->
+    <div class="blob-wrapper">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+    </div>
+    
+    <div class="app-container">
+        
+        <!-- Editor Header (Visible in Step 2 & 3) -->
+        <header class="editor-header hidden" id="editor-header">
+            <div class="header-left">
+                <div class="form-group-horizontal">
+                    <label for="header-paper-size">Paper Size</label>
+                    <select id="header-paper-size" class="form-control-sm">
+                        <option value="4x8" selected>4 x 8 inches (10 x 20 cm)</option>
+                        <option value="4x6">4 x 6 inches (10 x 15 cm)</option>
+                        <option value="5x7">5 x 7 inches (13 x 18 cm)</option>
+                        <option value="a4">A4 Sheet (210 x 297 mm)</option>
+                        <option value="single">Single Photo (Digital Only)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="header-right">
+                <button id="btn-done" class="btn btn-crimson btn-sm">Done</button>
+                <button id="btn-cancel-editor" class="btn-close-x" title="Close Editor">&times;</button>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <main class="main-layout">
+            
+            <!-- Step 1 View: Centered Upload Page -->
+            <div class="workspace-view active" id="view-step-1">
+                <div class="upload-container">
+                    <h1 class="upload-title">Passport Photo Maker</h1>
+                    <div class="upload-card" id="drop-zone">
+                        <input type="file" id="file-input" accept="image/*" class="file-hidden">
+                        <div class="upload-icon-container">
+                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="upload-icon">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <button class="btn btn-crimson btn-lg upload-btn">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            Upload Image
+                        </button>
+                        <p class="upload-drag-text">or drop a file here</p>
+                        <p class="upload-paste-text">CTRL+V to paste image or URL</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 2 View: Editor (Split Sidebar + Workspace Canvas) -->
+            <div class="workspace-view" id="view-step-2">
+                <div class="editor-layout">
+                    <!-- Left Sidebar (Slim Toolbar + Panel Drawer) -->
+                    <aside class="editor-sidebar">
+                        
+                        <!-- Left slim vertical toolbar -->
+                        <div class="sidebar-toolbar">
+                            <button class="toolbar-btn active" id="tool-crop" title="Crop & Resize presets">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M6 1v17h17M1 6h17v17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                <span class="tool-label">Crop</span>
+                            </button>
+                            
+                            <button class="toolbar-btn" id="tool-bg" title="Background color replacement">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M12 18a6 6 0 100-12 6 6 0 000 12z" fill="currentColor"/>
+                                </svg>
+                                <span class="tool-label">Color</span>
+                            </button>
+
+                            <button class="toolbar-btn" id="btn-trigger-help" title="Help Guidelines">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" stroke="currentColor" stroke-width="2"/>
+                                    <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                                <span class="tool-label">Help</span>
+                            </button>
+                        </div>
+
+                        <!-- Sidebar content drawers -->
+                        <div class="sidebar-drawer">
+                            
+                            <!-- Drawer 1: Crop Presets and Adjustments -->
+                            <div class="drawer-panel active" id="panel-crop">
+                                <div class="drawer-header">
+                                    <h3>Crop Size Presets</h3>
+                                    <p>Select target dimension standard</p>
+                                </div>
+                                <div class="presets-list">
+                                    <div class="preset-card active" data-preset="in">
+                                        <div class="preset-card-title">India (Passport)</div>
+                                        <div class="preset-card-subtitle">3.5 x 4.5 cm (413 x 531 px)</div>
+                                    </div>
+                                    <div class="preset-card" data-preset="in_visa">
+                                        <div class="preset-card-title">India (OCI / Visa)</div>
+                                        <div class="preset-card-subtitle">2 x 2 in (600 x 600 px)</div>
+                                    </div>
+                                    <div class="preset-card" data-preset="4x6">
+                                        <div class="preset-card-title">4 x 6 in Photo</div>
+                                        <div class="preset-card-subtitle">10.2 x 15.2 cm (1200 x 1800 px)</div>
+                                    </div>
+                                </div>
+
+                                <div class="control-card">
+                                    <div class="card-header">
+                                        <span>Position Controls</span>
+                                        <button id="btn-reset-crop" class="btn-text">Reset</button>
+                                    </div>
+                                    <div class="control-row">
+                                        <label>Zoom</label>
+                                        <input type="range" id="slider-zoom" min="0.1" max="4.0" step="0.05" value="1.0" class="slider">
+                                    </div>
+                                    <div class="control-row">
+                                        <label>Rotate</label>
+                                        <div class="slider-value-row">
+                                            <input type="range" id="slider-rotate" min="-45" max="45" step="1" value="0" class="slider">
+                                            <span id="rotate-val" class="slider-badge">0°</span>
+                                        </div>
+                                    </div>
+                                    <div class="button-row">
+                                        <button id="btn-rotate-ccw" class="btn btn-secondary btn-sm" title="Rotate 90° CCW">-90°</button>
+                                        <button id="btn-rotate-cw" class="btn btn-secondary btn-sm" title="Rotate 90° CW">+90°</button>
+                                        <button id="btn-flip-h" class="btn btn-secondary btn-sm" title="Mirror Horizontally">Mirror</button>
+                                    </div>
+                                </div>
+
+                                <div class="toggle-group">
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="toggle-guides" checked>
+                                        <span class="slider-toggle"></span>
+                                    </label>
+                                    <span>Show Guides Overlay</span>
+                                </div>
+                            </div>
+
+                            <!-- Drawer 2: Background Replacement and Adjustments -->
+                            <div class="drawer-panel" id="panel-bg">
+                                <div class="drawer-header">
+                                    <h3>Background Changer</h3>
+                                    <p>Select color key and replacement tone</p>
+                                </div>
+
+                                <div class="control-card bg-changer-card">
+                                    <div class="toggle-group">
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" id="toggle-replace-bg">
+                                            <span class="slider-toggle"></span>
+                                        </label>
+                                        <strong>Enable BG Replacement</strong>
+                                    </div>
+                                    
+                                    <div id="bg-changer-controls" class="bg-changer-controls hidden">
+                                        <div class="control-row">
+                                            <label>New Background Color</label>
+                                            <div class="color-presets-wrapper">
+                                                <div class="color-option active" data-color="#ffffff" style="background-color: #ffffff;" title="White"></div>
+                                                <div class="color-option" data-color="#b9ddf9" style="background-color: #b9ddf9;" title="Light Blue"></div>
+                                                <div class="color-option" data-color="#1d4ed8" style="background-color: #1d4ed8;" title="Royal Blue"></div>
+                                                <div class="color-option" data-color="#e2e8f0" style="background-color: #e2e8f0;" title="Light Gray"></div>
+                                                <div class="color-option custom-picker-btn" title="Custom Color">
+                                                    <input type="color" id="bg-custom-color" value="#ffffff">
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="control-row">
+                                            <div class="slider-header-row">
+                                                <label>Tolerance</label>
+                                                <span id="tolerance-val" class="slider-badge">30</span>
+                                            </div>
+                                            <input type="range" id="slider-tolerance" min="5" max="80" step="1" value="30" class="slider">
+                                        </div>
+                                        <div class="control-row">
+                                            <div class="slider-header-row">
+                                                <label>Edge Softness</label>
+                                                <span id="feather-val" class="slider-badge">5</span>
+                                            </div>
+                                            <input type="range" id="slider-feather" min="0" max="20" step="1" value="5" class="slider">
+                                        </div>
+                                        <div class="info-note">
+                                            💡 Click on the photo background to change the sampled color key.
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="control-card">
+                                    <div class="card-header">
+                                        <span>Image Enhancement</span>
+                                        <button id="btn-reset-filters" class="btn-text">Reset</button>
+                                    </div>
+                                    <div class="control-row">
+                                        <label>Brightness</label>
+                                        <div class="slider-value-row">
+                                            <input type="range" id="slider-brightness" min="-50" max="50" step="1" value="0" class="slider">
+                                            <span id="brightness-val" class="slider-badge">0</span>
+                                        </div>
+                                    </div>
+                                    <div class="control-row">
+                                        <label>Contrast</label>
+                                        <div class="slider-value-row">
+                                            <input type="range" id="slider-contrast" min="-50" max="50" step="1" value="0" class="slider">
+                                            <span id="contrast-val" class="slider-badge">0</span>
+                                        </div>
+                                    </div>
+                                    <div class="control-row">
+                                        <label>Saturation</label>
+                                        <div class="slider-value-row">
+                                            <input type="range" id="slider-saturation" min="-50" max="50" step="1" value="0" class="slider">
+                                            <span id="saturation-val" class="slider-badge">0</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="presets-section">
+                                    <label>Filters Preset</label>
+                                    <div class="filter-presets">
+                                        <button class="btn-preset active" data-filter="normal">Normal</button>
+                                        <button class="btn-preset" data-filter="auto-enhance">Auto Fix</button>
+                                        <button class="btn-preset" data-filter="grayscale">B&W</button>
+                                        <button class="btn-preset" data-filter="warm">Warm</button>
+                                        <button class="btn-preset" data-filter="cool">Cool</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- Workspace Canvas area -->
+                    <div class="canvas-wrapper" id="canvas-container">
+                        <canvas id="crop-canvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 3 View: Export Screen (Print Sheet preview + spacing sidebar) -->
+            <div class="workspace-view" id="view-step-3">
+                <div class="editor-layout">
+                    <!-- Left Sidebar (Downloads & Settings) -->
+                    <aside class="sidebar-drawer active">
+                        <div class="drawer-panel active">
+                            <div class="drawer-header">
+                                <h3>Export & Print</h3>
+                                <p>Save your digital image or printable layout card</p>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom: 1.25rem; width: 100%;">
+                                <label for="paper-size" style="font-size: 0.75rem; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 0.45rem;">Print Sheet Layout</label>
+                                <select id="paper-size" class="form-control-sm" style="width: 100%;">
+                                    <option value="4x8" selected>4 x 8 inches (10 x 20 cm)</option>
+                                    <option value="4x6">4 x 6 inches (10 x 15 cm)</option>
+                                    <option value="5x7">5 x 7 inches (13 x 18 cm)</option>
+                                    <option value="a4">A4 Sheet (210 x 297 mm)</option>
+                                    <option value="single">Single Photo (Digital Only)</option>
+                                </select>
+                            </div>
+
+                            <div class="control-card sheet-settings" id="sheet-settings-card">
+                                <div class="card-header">
+                                    <span>Grid Customization</span>
+                                </div>
+                                <div class="control-row">
+                                    <label>Photo Spacing (mm)</label>
+                                    <div class="slider-container">
+                                        <input type="range" id="slider-gap" min="0" max="10" step="0.5" value="0" class="slider">
+                                        <span id="gap-val" class="slider-badge">0mm</span>
+                                    </div>
+                                </div>
+                                <div class="toggle-group">
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="toggle-cut-marks" checked>
+                                        <span class="slider-toggle"></span>
+                                    </label>
+                                    <span>Draw Cut Lines</span>
+                                </div>
+                            </div>
+
+                            <div class="export-actions">
+                                <button id="btn-download-photo" class="btn btn-crimson btn-full">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    Download Digital Photo
+                                </button>
+                                
+                                <button id="btn-download-sheet" class="btn btn-secondary btn-full">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    Download Print Sheet (JPEG)
+                                </button>
+
+                                <button id="btn-print-sheet" class="btn btn-secondary btn-full">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" stroke="currentColor" stroke-width="2"/>
+                                        <path d="M6 14h12v8H6z" stroke="currentColor" stroke-width="2"/>
+                                    </svg>
+                                    Print Layout directly
+                                </button>
+                            </div>
+
+                            <div class="navigation-actions">
+                                <button id="btn-back-to-3" class="btn btn-secondary btn-full">Back to Crop & Adjust</button>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- Workspace Canvas area -->
+                    <div class="layout-preview-container">
+                        <div class="preview-scroll">
+                            <canvas id="sheet-canvas"></canvas>
+                        </div>
+                        <div class="canvas-dimensions-tag" id="sheet-dim-tag">1200 x 1800 px (300 DPI)</div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Webcam Capture Modal -->
+    <div class="modal-overlay hidden" id="webcam-modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Capture Photo</h3>
+                <button id="btn-close-webcam-modal" class="btn-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="webcam-stream-container">
+                    <video id="webcam-stream" autoplay playsinline></video>
+                    <!-- Guideline overlay over video -->
+                    <div class="webcam-guide">
+                        <div class="webcam-guide-oval"></div>
+                        <div class="webcam-guide-line-eyes"></div>
+                    </div>
+                </div>
+                <div class="form-group select-camera">
+                    <label for="webcam-device-select">Camera Source</label>
+                    <select id="webcam-device-select" class="form-control"></select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-cancel-capture" class="btn btn-secondary">Cancel</button>
+                <button id="btn-trigger-capture" class="btn btn-crimson">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 17a5 5 0 100-10 5 5 0 000 10z" fill="currentColor"/>
+                    </svg>
+                    Capture
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help Instructions Modal -->
+    <div class="modal-overlay hidden" id="help-modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Passport Photo Guidelines</h3>
+                <button id="btn-close-help-modal" class="btn-close">&times;</button>
+            </div>
+            <div class="modal-body help-content">
+                <h4>Official Passport Requirements:</h4>
+                <ul>
+                    <li><strong>Background:</strong> Must be plain white or off-white. No shadows, patterns, or objects.</li>
+                    <li><strong>Expression:</strong> Maintain a neutral facial expression or a natural smile. Eyes must be open and looking directly at the camera.</li>
+                    <li><strong>Framing:</strong>
+                        <ul>
+                            <li>The head must be centered and fill 50% to 70% of the photo's height.</li>
+                            <li>The eye level should be between 55% and 69% from the bottom of the photo.</li>
+                        </ul>
+                    </li>
+                    <li><strong>Lighting & Quality:</strong> Photo must be clear, sharp, in focus, and properly exposed (no glare or dark shadows).</li>
+                    <li><strong>Attire:</strong> Do not wear uniforms, hoodies, hats, head coverings (unless for religious/medical purposes), or glasses.</li>
+                </ul>
+
+                <h4>How to use:</h4>
+                <ol>
+                    <li><strong>Upload</strong> your photo, <strong>paste (CTRL+V)</strong> a copied image, or <strong>Capture</strong> one using the webcam.</li>
+                    <li>Choose your <strong>Preset size</strong> (India Passport, Visa, or 4x6).</li>
+                    <li>Drag, zoom, and rotate the image so your face aligns with the <strong>alignment guides</strong> (the dotted oval and eye line).</li>
+                    <li>Adjust <strong>Brightness</strong>, <strong>Contrast</strong>, or change the **Background Color** (via the color tool).</li>
+                    <li>Click **Done** to preview the grid packed automatically onto a **4x8 print sheet**, then print or download.</li>
+                </ol>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-close-help-btn" class="btn btn-crimson">Got It</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden">Message</div>
+
+    <script src="app.js"></script>
+</body>
+</html>

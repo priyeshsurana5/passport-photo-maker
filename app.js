@@ -1,0 +1,1203 @@
+// --- Application Configurations & Constants ---
+const DPI_SCALE = 11.811; // 1 mm = 11.811 px at 300 DPI
+
+const PRESETS = {
+    in: { name: 'India (Passport)', w_mm: 35, h_mm: 45, w_px: 413, h_px: 531 },
+    in_visa: { name: 'India (OCI / Visa)', w_mm: 50.8, h_mm: 50.8, w_px: 600, h_px: 600 },
+    '4x6': { name: '4" x 6" Photo', w_mm: 101.6, h_mm: 152.4, w_px: 1200, h_px: 1800 }
+};
+
+const PAPERS = {
+    '4x8': { name: '4" x 8" Photo Card (10 x 20 cm)', w_mm: 101.6, h_mm: 203.2 },
+    '4x6': { name: '4" x 6" Photo Card (10 x 15 cm)', w_mm: 101.6, h_mm: 152.4 },
+    '5x7': { name: '5" x 7" Photo Card (13 x 18 cm)', w_mm: 127, h_mm: 177.8 },
+    a4: { name: 'A4 Sheet (210 x 297 mm)', w_mm: 210, h_mm: 297 },
+    single: { name: 'Single Photo (Digital)', w_mm: 0, h_mm: 0 }
+};
+
+// --- Application State ---
+const state = {
+    currentStep: 1,
+    originalImage: null,
+    imageLoaded: false,
+    crop: {
+        x: 0,        // offset relative to crop center
+        y: 0,
+        zoom: 1.0,
+        rotate: 0,   // degrees
+        flipH: 1,    // 1 or -1
+    },
+    presetKey: 'in',
+    targetW_px: 413,
+    targetH_px: 531,
+    targetW_mm: 35,
+    targetH_mm: 45,
+    showGuides: true,
+    filters: {
+        brightness: 0,
+        contrast: 0,
+        saturation: 0,
+        presetFilter: 'normal',
+        replaceBg: false,
+        bgKeyColor: { r: 240, g: 240, b: 240 },
+        bgReplaceColor: '#ffffff',
+        bgTolerance: 30,
+        bgFeather: 5
+    },
+    sheet: {
+        paperSize: '4x8',
+        gap: 0, // mm
+        showCutMarks: true
+    }
+};
+
+// --- DOM Cache ---
+const el = {
+    // Top Editor Header
+    editorHeader: document.getElementById('editor-header'),
+    headerPaperSize: document.getElementById('header-paper-size'),
+    btnDone: document.getElementById('btn-done'),
+    btnCancelEditor: document.getElementById('btn-cancel-editor'),
+
+    // Sidebar Toolbar Buttons
+    toolCrop: document.getElementById('tool-crop'),
+    toolBg: document.getElementById('tool-bg'),
+    btnTriggerHelp: document.getElementById('btn-trigger-help'),
+
+    // Sidebar Content Panels
+    panelCrop: document.getElementById('panel-crop'),
+    panelBg: document.getElementById('panel-bg'),
+    
+    // Preset selection cards
+    presetCards: document.querySelectorAll('.preset-card'),
+
+    // Step 1: Upload Page elements
+    dropZone: document.getElementById('drop-zone'),
+    fileInput: document.getElementById('file-input'),
+    btnOpenWebcam: document.getElementById('btn-open-webcam'),
+
+    // Crop Panel controls
+    sliderZoom: document.getElementById('slider-zoom'),
+    sliderRotate: document.getElementById('slider-rotate'),
+    rotateVal: document.getElementById('rotate-val'),
+    btnResetCrop: document.getElementById('btn-reset-crop'),
+    btnRotateCCW: document.getElementById('btn-rotate-ccw'),
+    btnRotateCW: document.getElementById('btn-rotate-cw'),
+    btnFlipH: document.getElementById('btn-flip-h'),
+    toggleGuides: document.getElementById('toggle-guides'),
+
+    // Background Changer controls
+    toggleReplaceBg: document.getElementById('toggle-replace-bg'),
+    bgChangerControls: document.getElementById('bg-changer-controls'),
+    colorOptions: document.querySelectorAll('.color-option'),
+    bgCustomColor: document.getElementById('bg-custom-color'),
+    sliderTolerance: document.getElementById('slider-tolerance'),
+    toleranceVal: document.getElementById('tolerance-val'),
+    sliderFeather: document.getElementById('slider-feather'),
+    featherVal: document.getElementById('feather-val'),
+    canvasContainer: document.getElementById('canvas-container'),
+
+    // Filters and Image sliders
+    sliderBrightness: document.getElementById('slider-brightness'),
+    brightnessVal: document.getElementById('brightness-val'),
+    sliderContrast: document.getElementById('slider-contrast'),
+    contrastVal: document.getElementById('contrast-val'),
+    sliderSaturation: document.getElementById('slider-saturation'),
+    saturationVal: document.getElementById('saturation-val'),
+    btnResetFilters: document.getElementById('btn-reset-filters'),
+    presetButtons: document.querySelectorAll('.btn-preset'),
+
+    // Step 3 (Export Page) Sidebar
+    paperSize: document.getElementById('paper-size'),
+    sheetSettingsCard: document.getElementById('sheet-settings-card'),
+    sliderGap: document.getElementById('slider-gap'),
+    gapVal: document.getElementById('gap-val'),
+    toggleCutMarks: document.getElementById('toggle-cut-marks'),
+    btnDownloadPhoto: document.getElementById('btn-download-photo'),
+    btnDownloadSheet: document.getElementById('btn-download-sheet'),
+    btnPrintSheet: document.getElementById('btn-print-sheet'),
+    btnBackTo3: document.getElementById('btn-back-to-3'), // back button in Step 3
+
+    // Views containers
+    views: [
+        document.getElementById('view-step-1'),
+        document.getElementById('view-step-2'),
+        document.getElementById('view-step-3')
+    ],
+
+    // Modals
+    webcamModal: document.getElementById('webcam-modal'),
+    webcamStream: document.getElementById('webcam-stream'),
+    webcamDeviceSelect: document.getElementById('webcam-device-select'),
+    btnTriggerCapture: document.getElementById('btn-trigger-capture'),
+    btnCancelCapture: document.getElementById('btn-cancel-capture'),
+    btnCloseWebcamModal: document.getElementById('btn-close-webcam-modal'),
+
+    helpModal: document.getElementById('help-modal'),
+    btnCloseHelpModal: document.getElementById('btn-close-help-modal'),
+    btnCloseHelpBtn: document.getElementById('btn-close-help-btn'),
+
+    // Canvases
+    cropCanvas: document.getElementById('crop-canvas'),
+    sheetCanvas: document.getElementById('sheet-canvas'),
+    sheetDimTag: document.getElementById('sheet-dim-tag'),
+    toast: document.getElementById('toast')
+};
+
+// Canvas 2D contexts
+const cropCtx = el.cropCanvas.getContext('2d');
+const sheetCtx = el.sheetCanvas.getContext('2d');
+
+// --- Global helper variables ---
+let isDragging = false;
+let startDragX = 0;
+let startDragY = 0;
+let baseCropX = 0;
+let baseCropY = 0;
+let activeStream = null;
+let renderImage = null;
+let processedRenderImage = null;
+let bgCacheNeedUpdate = true;
+let dragMoved = false;
+
+// --- Initialize Application Events ---
+function init() {
+    // Clipboard Image Paste (CTRL+V)
+    window.addEventListener('paste', handleClipboardPaste);
+
+    // Done and Close in Top Header
+    el.btnDone.addEventListener('click', () => goToStep(3));
+    el.btnCancelEditor.addEventListener('click', resetAll);
+
+    // Sidebar Toolbar Tab Switching
+    el.toolCrop.addEventListener('click', () => switchSidebarTab('crop'));
+    el.toolBg.addEventListener('click', () => switchSidebarTab('bg'));
+    el.btnTriggerHelp.addEventListener('click', () => showModal(el.helpModal));
+
+    // Help Modal close triggers
+    el.btnCloseHelpModal.addEventListener('click', () => hideModal(el.helpModal));
+    el.btnCloseHelpBtn.addEventListener('click', () => hideModal(el.helpModal));
+
+    // File Drop & Drag
+    el.dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.add('dragging');
+    });
+    el.dropZone.addEventListener('dragleave', () => el.dropZone.classList.remove('dragging'));
+    el.dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.remove('dragging');
+        if (e.dataTransfer.files.length > 0) {
+            handleFile(e.dataTransfer.files[0]);
+        }
+    });
+    el.dropZone.addEventListener('click', () => el.fileInput.click());
+    el.fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            handleFile(e.target.files[0]);
+        }
+    });
+
+    // Webcam Modal Event binding
+    if (el.btnOpenWebcam) {
+        el.btnOpenWebcam.addEventListener('click', startWebcam);
+    }
+    el.btnCancelCapture.addEventListener('click', stopWebcam);
+    el.btnCloseWebcamModal.addEventListener('click', stopWebcam);
+    el.btnTriggerCapture.addEventListener('click', captureWebcam);
+    el.webcamDeviceSelect.addEventListener('change', startWebcamStream);
+
+    // Preset selection cards click
+    el.presetCards.forEach(card => {
+        card.addEventListener('click', () => {
+            el.presetCards.forEach(c => c.classList.remove('active'));
+            card.classList.add('active');
+            setPreset(card.dataset.preset);
+            drawCropCanvas();
+        });
+    });
+
+    // Zoom/Rotation
+    el.sliderZoom.addEventListener('input', (e) => {
+        state.crop.zoom = parseFloat(e.target.value);
+        drawCropCanvas();
+    });
+    el.sliderRotate.addEventListener('input', (e) => {
+        state.crop.rotate = parseInt(e.target.value);
+        el.rotateVal.innerText = `${state.crop.rotate}°`;
+        drawCropCanvas();
+    });
+    el.btnResetCrop.addEventListener('click', () => {
+        resetCropTransformations();
+        drawCropCanvas();
+    });
+    el.btnRotateCCW.addEventListener('click', () => {
+        state.crop.rotate = (state.crop.rotate - 90) % 360;
+        el.sliderRotate.value = state.crop.rotate;
+        el.rotateVal.innerText = `${state.crop.rotate}°`;
+        drawCropCanvas();
+    });
+    el.btnRotateCW.addEventListener('click', () => {
+        state.crop.rotate = (state.crop.rotate + 90) % 360;
+        el.sliderRotate.value = state.crop.rotate;
+        el.rotateVal.innerText = `${state.crop.rotate}°`;
+        drawCropCanvas();
+    });
+    el.btnFlipH.addEventListener('click', () => {
+        state.crop.flipH *= -1;
+        drawCropCanvas();
+    });
+    el.toggleGuides.addEventListener('change', (e) => {
+        state.showGuides = e.target.checked;
+        drawCropCanvas();
+    });
+
+    // Background Changer controls
+    el.toggleReplaceBg.addEventListener('change', (e) => {
+        state.filters.replaceBg = e.target.checked;
+        if (state.filters.replaceBg) {
+            el.bgChangerControls.classList.remove('hidden');
+            el.canvasContainer.classList.add('sampling');
+        } else {
+            el.bgChangerControls.classList.add('hidden');
+            el.canvasContainer.classList.remove('sampling');
+        }
+        bgCacheNeedUpdate = true;
+        updateBackgroundReplacementCache();
+        drawCropCanvas();
+    });
+
+    el.colorOptions.forEach(opt => {
+        opt.addEventListener('click', () => {
+            el.colorOptions.forEach(o => o.classList.remove('active'));
+            opt.classList.add('active');
+            state.filters.bgReplaceColor = opt.dataset.color;
+            bgCacheNeedUpdate = true;
+            updateBackgroundReplacementCache();
+            drawCropCanvas();
+        });
+    });
+
+    el.bgCustomColor.addEventListener('input', (e) => {
+        el.colorOptions.forEach(o => o.classList.remove('active'));
+        document.querySelector('.custom-picker-btn').classList.add('active');
+        state.filters.bgReplaceColor = e.target.value;
+        bgCacheNeedUpdate = true;
+        updateBackgroundReplacementCache();
+        drawCropCanvas();
+    });
+
+    el.sliderTolerance.addEventListener('input', (e) => {
+        state.filters.bgTolerance = parseInt(e.target.value);
+        el.toleranceVal.innerText = state.filters.bgTolerance;
+        bgCacheNeedUpdate = true;
+        updateBackgroundReplacementCache();
+        drawCropCanvas();
+    });
+
+    el.sliderFeather.addEventListener('input', (e) => {
+        state.filters.bgFeather = parseInt(e.target.value);
+        el.featherVal.innerText = state.filters.bgFeather;
+        bgCacheNeedUpdate = true;
+        updateBackgroundReplacementCache();
+        drawCropCanvas();
+    });
+
+    // Filters and Image sliders
+    el.sliderBrightness.addEventListener('input', (e) => {
+        state.filters.brightness = parseInt(e.target.value);
+        el.brightnessVal.innerText = state.filters.brightness > 0 ? `+${state.filters.brightness}` : state.filters.brightness;
+        drawCropCanvas();
+    });
+    el.sliderContrast.addEventListener('input', (e) => {
+        state.filters.contrast = parseInt(e.target.value);
+        el.contrastVal.innerText = state.filters.contrast > 0 ? `+${state.filters.contrast}` : state.filters.contrast;
+        drawCropCanvas();
+    });
+    el.sliderSaturation.addEventListener('input', (e) => {
+        state.filters.saturation = parseInt(e.target.value);
+        el.saturationVal.innerText = state.filters.saturation > 0 ? `+${state.filters.saturation}` : state.filters.saturation;
+        drawCropCanvas();
+    });
+    el.btnResetFilters.addEventListener('click', () => {
+        resetFilters();
+        drawCropCanvas();
+    });
+    el.presetButtons.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            el.presetButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            state.filters.presetFilter = btn.dataset.filter;
+            drawCropCanvas();
+        });
+    });
+
+    // Step 3 (Export Page) Sidebar
+    if (el.paperSize) {
+        el.paperSize.addEventListener('change', (e) => {
+            state.sheet.paperSize = e.target.value;
+            el.headerPaperSize.value = e.target.value;
+            updateSheetLayoutVisibility();
+            renderPrintSheet();
+        });
+    }
+    el.headerPaperSize.addEventListener('change', (e) => {
+        state.sheet.paperSize = e.target.value;
+        if (el.paperSize) {
+            el.paperSize.value = e.target.value;
+        }
+        updateSheetLayoutVisibility();
+        if (state.currentStep === 3) {
+            renderPrintSheet();
+        }
+    });
+
+    el.sliderGap.addEventListener('input', (e) => {
+        state.sheet.gap = parseFloat(e.target.value);
+        el.gapVal.innerText = `${state.sheet.gap}mm`;
+        renderPrintSheet();
+    });
+    el.toggleCutMarks.addEventListener('change', (e) => {
+        state.sheet.showCutMarks = e.target.checked;
+        renderPrintSheet();
+    });
+    el.btnBackTo3.addEventListener('click', () => goToStep(2));
+
+    // Interactive Dragging on Crop Canvas
+    el.cropCanvas.addEventListener('mousedown', startDrag);
+    el.cropCanvas.addEventListener('mousemove', drag);
+    window.addEventListener('mouseup', endDrag);
+
+    // Touch support for dragging
+    el.cropCanvas.addEventListener('touchstart', (e) => {
+        const touch = e.touches[0];
+        const mouseEvent = new MouseEvent('mousedown', {
+            clientX: touch.clientX,
+            clientY: touch.clientY
+        });
+        el.cropCanvas.dispatchEvent(mouseEvent);
+    });
+    el.cropCanvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1) {
+            e.preventDefault(); // Prevent scrolling
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousemove', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            el.cropCanvas.dispatchEvent(mouseEvent);
+        }
+    });
+    window.addEventListener('touchend', () => {
+        const mouseEvent = new MouseEvent('mouseup', {});
+        window.dispatchEvent(mouseEvent);
+    });
+
+    // Mouse wheel Zoom on Crop Canvas
+    el.cropCanvas.addEventListener('wheel', (e) => {
+        if (!state.imageLoaded || state.currentStep !== 2) return;
+        e.preventDefault();
+        const zoomFactor = 0.05;
+        let change = -e.deltaY * zoomFactor * 0.01;
+        state.crop.zoom = Math.max(0.1, Math.min(4.0, state.crop.zoom + change));
+        el.sliderZoom.value = state.crop.zoom;
+        drawCropCanvas();
+    }, { passive: false });
+
+    // Download action triggers
+    el.btnDownloadPhoto.addEventListener('click', downloadSinglePhoto);
+    el.btnDownloadSheet.addEventListener('click', downloadPrintSheet);
+    el.btnPrintSheet.addEventListener('click', () => window.print());
+
+    // Show initial preset configuration
+    setPreset('in');
+}
+
+// --- Navigation Flow (Wizard Steps) ---
+function goToStep(stepNum) {
+    if (stepNum > 1 && !state.imageLoaded) {
+        showToast('Please upload or paste a photo first.');
+        return;
+    }
+
+    state.currentStep = stepNum;
+
+    // Toggle view elements visibility
+    el.views.forEach((view, index) => {
+        view.classList.remove('active');
+        if (index === stepNum - 1) {
+            view.classList.add('active');
+        }
+    });
+
+    if (stepNum === 1) {
+        el.editorHeader.classList.add('hidden');
+    } else if (stepNum === 2) {
+        el.editorHeader.classList.remove('hidden');
+        el.btnDone.classList.remove('hidden');
+        
+        // Auto-select crop tool
+        switchSidebarTab('crop');
+        setupWorkspaceCanvas();
+        drawCropCanvas();
+    } else if (stepNum === 3) {
+        el.editorHeader.classList.add('hidden'); // Step 3 has its own Spacing drawer with Back button
+        
+        // Ensure default 4x8 sheet values are synced
+        state.sheet.paperSize = el.headerPaperSize.value;
+        if (el.paperSize) {
+            el.paperSize.value = state.sheet.paperSize;
+        }
+        updateSheetLayoutVisibility();
+        renderPrintSheet();
+    }
+}
+
+function updateSheetLayoutVisibility() {
+    if (state.sheet.paperSize === 'single') {
+        el.sheetSettingsCard.classList.add('hidden');
+        el.btnDownloadSheet.classList.add('hidden');
+        el.btnPrintSheet.classList.add('hidden');
+    } else {
+        el.sheetSettingsCard.classList.remove('hidden');
+        el.btnDownloadSheet.classList.remove('hidden');
+        el.btnPrintSheet.classList.remove('hidden');
+    }
+}
+
+// --- Sidebar Tab Switches ---
+function switchSidebarTab(tabName) {
+    el.toolCrop.classList.remove('active');
+    el.toolBg.classList.remove('active');
+    el.panelCrop.classList.remove('active');
+    el.panelBg.classList.remove('active');
+
+    if (tabName === 'crop') {
+        el.toolCrop.classList.add('active');
+        el.panelCrop.classList.add('active');
+    } else if (tabName === 'bg') {
+        el.toolBg.classList.add('active');
+        el.panelBg.classList.add('active');
+    }
+}
+
+// --- Clipboard direct pasting ---
+function handleClipboardPaste(e) {
+    const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+    for (let item of items) {
+        if (item.type.indexOf('image') !== -1) {
+            const file = item.getAsFile();
+            handleFile(file);
+            showToast('Pasted image from clipboard!');
+            break;
+        }
+    }
+}
+
+// --- Webcam capture system ---
+async function startWebcam() {
+    showModal(el.webcamModal);
+    el.webcamDeviceSelect.innerHTML = '<option value="">Loading cameras...</option>';
+    
+    try {
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        el.webcamStream.srcObject = activeStream;
+        
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        
+        el.webcamDeviceSelect.innerHTML = '';
+        if (videoDevices.length === 0) {
+            el.webcamDeviceSelect.innerHTML = '<option value="">No cameras detected</option>';
+        } else {
+            videoDevices.forEach(device => {
+                const opt = document.createElement('option');
+                opt.value = device.deviceId;
+                opt.text = device.label || `Camera ${el.webcamDeviceSelect.length + 1}`;
+                el.webcamDeviceSelect.appendChild(opt);
+            });
+        }
+    } catch (err) {
+        console.error('Webcam Access Error:', err);
+        showToast('Unable to access webcam. Please check permissions.');
+        hideModal(el.webcamModal);
+    }
+}
+
+async function startWebcamStream() {
+    if (activeStream) {
+        activeStream.getTracks().forEach(t => t.stop());
+    }
+    
+    const deviceId = el.webcamDeviceSelect.value;
+    const constraints = {
+        video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } : true
+    };
+    
+    try {
+        activeStream = await navigator.mediaDevices.getUserMedia(constraints);
+        el.webcamStream.srcObject = activeStream;
+    } catch (err) {
+        console.error('Camera source switch error:', err);
+        showToast('Error switching camera source.');
+    }
+}
+
+function stopWebcam() {
+    if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+        activeStream = null;
+    }
+    el.webcamStream.srcObject = null;
+    hideModal(el.webcamModal);
+}
+
+function captureWebcam() {
+    if (!activeStream) return;
+    
+    const video = el.webcamStream;
+    const captureCanvas = document.createElement('canvas');
+    captureCanvas.width = video.videoWidth || 1280;
+    captureCanvas.height = video.videoHeight || 720;
+    
+    const ctx = captureCanvas.getContext('2d');
+    
+    // Mirroring
+    ctx.translate(captureCanvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+    
+    const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.95);
+    stopWebcam();
+    loadImage(dataUrl);
+}
+
+// --- Image Loading & Operations ---
+function handleFile(file) {
+    if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file.');
+        return;
+    }
+    
+    if (file.size > 15 * 1024 * 1024) {
+        showToast('File size is too large. Max limit is 15MB.');
+        return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = (e) => loadImage(e.target.result);
+    reader.readAsDataURL(file);
+}
+
+function loadImage(src) {
+    showToast('Loading image...');
+    const img = new Image();
+    img.onload = () => {
+        state.originalImage = img;
+        state.imageLoaded = true;
+        
+        // Cache downscaled render image
+        renderImage = createRenderImage(img);
+        
+        setupWorkspaceCanvas();
+        resetCropTransformations();
+        resetFilters();
+        
+        // Auto-sample key color from top-left (10, 10)
+        const sampleCtx = renderImage.getContext('2d');
+        const pixel = sampleCtx.getImageData(10, 10, 1, 1).data;
+        state.filters.bgKeyColor = { r: pixel[0], g: pixel[1], b: pixel[2] };
+        
+        bgCacheNeedUpdate = true;
+        updateBackgroundReplacementCache();
+        autoZoomToFit();
+        
+        goToStep(2);
+        showToast('Image loaded successfully!');
+    };
+    img.onerror = () => {
+        showToast('Failed to load image.');
+    };
+    img.src = src;
+}
+
+function autoZoomToFit() {
+    if (!renderImage) return;
+    const cropBox = calculateVisualCropBox();
+    const scaleW = cropBox.w / renderImage.width;
+    const scaleH = cropBox.h / renderImage.height;
+    state.crop.zoom = Math.max(scaleW, scaleH);
+    el.sliderZoom.value = state.crop.zoom;
+}
+
+// --- Setup Workspace Dimensions ---
+function setupWorkspaceCanvas() {
+    const container = el.canvasContainer;
+    el.cropCanvas.width = 600;
+    el.cropCanvas.height = 500;
+}
+
+// --- Preset Operations ---
+function setPreset(key) {
+    const preset = PRESETS[key];
+    if (!preset) return;
+    
+    state.presetKey = key;
+    state.targetW_mm = preset.w_mm;
+    state.targetH_mm = preset.h_mm;
+    state.targetW_px = preset.w_px;
+    state.targetH_px = preset.h_px;
+    
+    autoZoomToFit();
+}
+
+// --- Drawing logic for Crop Canvas ---
+function calculateVisualCropBox() {
+    const canvas = el.cropCanvas;
+    const maxW = canvas.width - 120;
+    const maxH = canvas.height - 100;
+    const aspect = state.targetW_mm / state.targetH_mm;
+    
+    let cropW = maxW;
+    let cropH = maxW / aspect;
+    
+    if (cropH > maxH) {
+        cropH = maxH;
+        cropW = maxH * aspect;
+    }
+    
+    const cropX = (canvas.width - cropW) / 2;
+    const cropY = (canvas.height - cropH) / 2;
+    
+    return { x: cropX, y: cropY, w: cropW, h: cropH };
+}
+
+function drawCropCanvas() {
+    if (!state.originalImage || !renderImage || !processedRenderImage) return;
+    
+    const canvas = el.cropCanvas;
+    const ctx = cropCtx;
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    
+    const box = calculateVisualCropBox();
+    
+    // 1. Draw Image
+    ctx.save();
+    ctx.filter = getCSSFilterString();
+    
+    ctx.translate(centerX + state.crop.x, centerY + state.crop.y);
+    ctx.rotate(state.crop.rotate * Math.PI / 180);
+    ctx.scale(state.crop.zoom * state.crop.flipH, state.crop.zoom);
+    
+    ctx.drawImage(processedRenderImage, -processedRenderImage.width / 2, -processedRenderImage.height / 2);
+    ctx.restore();
+    
+    // 2. Draw Translucent Overlay Mask
+    ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.fillRect(0, 0, canvas.width, box.y);
+    ctx.fillRect(0, box.y + box.h, canvas.width, canvas.height - (box.y + box.h));
+    ctx.fillRect(0, box.y, box.x, box.h);
+    ctx.fillRect(box.x + box.w, box.y, canvas.width - (box.x + box.w), box.h);
+    
+    // 3. Draw Crop Outline
+    ctx.strokeStyle = "rgba(225, 29, 72, 0.9)"; // Crimson border matching theme
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+    
+    // 4. Draw Guidelines
+    if (state.showGuides) {
+        ctx.strokeStyle = "rgba(225, 29, 72, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        
+        // Vertical Center
+        ctx.beginPath();
+        ctx.moveTo(centerX, box.y);
+        ctx.lineTo(centerX, box.y + box.h);
+        ctx.stroke();
+        
+        // Eyes (~40% from top)
+        const eyeY = box.y + box.h * 0.40;
+        ctx.beginPath();
+        ctx.moveTo(box.x, eyeY);
+        ctx.lineTo(box.x + box.w, eyeY);
+        ctx.stroke();
+        
+        // Chin (~75% from top)
+        const chinY = box.y + box.h * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(box.x, chinY);
+        ctx.lineTo(box.x + box.w, chinY);
+        ctx.stroke();
+        
+        // Oval Guide
+        const ovalX = centerX;
+        const ovalY = box.y + box.h * 0.47;
+        const radiusX = box.w * 0.23;
+        const radiusY = box.h * 0.32;
+        
+        ctx.beginPath();
+        ctx.ellipse(ovalX, ovalY, radiusX, radiusY, 0, 0, 2 * Math.PI);
+        ctx.stroke();
+        
+        ctx.setLineDash([]); // Reset
+    }
+}
+
+function getCSSFilterString() {
+    let filters = '';
+    filters += `brightness(${100 + state.filters.brightness * 2}%) `;
+    filters += `contrast(${100 + state.filters.contrast * 2}%) `;
+    filters += `saturate(${100 + state.filters.saturation * 2}%) `;
+    
+    switch (state.filters.presetFilter) {
+        case 'grayscale':
+            filters += 'grayscale(100%) ';
+            break;
+        case 'warm':
+            filters += 'sepia(25%) hue-rotate(-10deg) saturate(115%) ';
+            break;
+        case 'cool':
+            filters += 'hue-rotate(8deg) saturate(95%) brightness(102%) ';
+            break;
+        case 'auto-enhance':
+            filters += 'contrast(106%) saturate(106%) brightness(102%) ';
+            break;
+    }
+    return filters.trim();
+}
+
+// --- Drag & Click Sampling handlers ---
+function startDrag(e) {
+    if (!state.imageLoaded || state.currentStep !== 2) return;
+    
+    isDragging = true;
+    startDragX = e.clientX;
+    startDragY = e.clientY;
+    dragMoved = false;
+    
+    baseCropX = state.crop.x;
+    baseCropY = state.crop.y;
+}
+
+function drag(e) {
+    if (!isDragging) return;
+    
+    const dx = e.clientX - startDragX;
+    const dy = e.clientY - startDragY;
+    
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        dragMoved = true;
+    }
+    
+    state.crop.x = baseCropX + dx;
+    state.crop.y = baseCropY + dy;
+    
+    drawCropCanvas();
+}
+
+function endDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    
+    // Eyedropper sampling logic
+    if (!dragMoved && state.filters.replaceBg && state.currentStep === 2 && e.clientX !== undefined) {
+        const rect = el.cropCanvas.getBoundingClientRect();
+        const clickX = ((e.clientX - rect.left) / rect.width) * el.cropCanvas.width;
+        const clickY = ((e.clientY - rect.top) / rect.height) * el.cropCanvas.height;
+        
+        try {
+            const pixel = cropCtx.getImageData(Math.round(clickX), Math.round(clickY), 1, 1).data;
+            if (pixel[3] > 0) {
+                state.filters.bgKeyColor = { r: pixel[0], g: pixel[1], b: pixel[2] };
+                bgCacheNeedUpdate = true;
+                updateBackgroundReplacementCache();
+                drawCropCanvas();
+                showToast(`Sampled background color: rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`);
+            }
+        } catch (err) {
+            console.error("Sampling error:", err);
+        }
+    }
+}
+
+// --- Reset Operations ---
+function resetCropTransformations() {
+    state.crop.x = 0;
+    state.crop.y = 0;
+    state.crop.rotate = 0;
+    state.crop.flipH = 1;
+    
+    el.sliderZoom.value = 1.0;
+    el.sliderRotate.value = 0;
+    el.rotateVal.innerText = '0°';
+    
+    autoZoomToFit();
+}
+
+function resetFilters() {
+    state.filters.brightness = 0;
+    state.filters.contrast = 0;
+    state.filters.saturation = 0;
+    state.filters.presetFilter = 'normal';
+    state.filters.replaceBg = false;
+    state.filters.bgReplaceColor = '#ffffff';
+    state.filters.bgTolerance = 30;
+    state.filters.bgFeather = 5;
+    
+    el.toggleReplaceBg.checked = false;
+    el.bgChangerControls.classList.add('hidden');
+    el.canvasContainer.classList.remove('sampling');
+    
+    el.colorOptions.forEach(o => o.classList.remove('active'));
+    if (el.colorOptions[0]) el.colorOptions[0].classList.add('active'); // White
+    el.bgCustomColor.value = '#ffffff';
+    
+    el.sliderTolerance.value = 30;
+    el.toleranceVal.innerText = '30';
+    el.sliderFeather.value = 5;
+    el.featherVal.innerText = '5';
+    
+    el.sliderBrightness.value = 0;
+    el.brightnessVal.innerText = '0';
+    el.sliderContrast.value = 0;
+    el.contrastVal.innerText = '0';
+    el.sliderSaturation.value = 0;
+    el.saturationVal.innerText = '0';
+    
+    el.presetButtons.forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.filter === 'normal') btn.classList.add('active');
+    });
+
+    bgCacheNeedUpdate = true;
+}
+
+function resetAll() {
+    state.originalImage = null;
+    renderImage = null;
+    processedRenderImage = null;
+    state.imageLoaded = false;
+    resetCropTransformations();
+    resetFilters();
+    
+    el.fileInput.value = '';
+    
+    // Select first preset card
+    el.presetCards.forEach(c => c.classList.remove('active'));
+    el.presetCards[0].classList.add('active');
+    state.presetKey = 'in';
+    
+    // Set 4x8 default layouts
+    state.sheet.paperSize = '4x8';
+    state.sheet.gap = 0;
+    el.headerPaperSize.value = '4x8';
+    if (el.paperSize) {
+        el.paperSize.value = '4x8';
+    }
+    el.sliderGap.value = 0;
+    el.gapVal.innerText = '0mm';
+    el.toggleCutMarks.checked = true;
+    state.sheet.showCutMarks = true;
+    
+    goToStep(1);
+    showToast('App reset complete.');
+}
+
+// --- High Res Crop Extraction ---
+function generateHighResCropCanvas() {
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = state.targetW_px;
+    cropCanvas.height = state.targetH_px;
+    
+    const ctx = cropCanvas.getContext('2d');
+    
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+    
+    let sourceImg = state.originalImage;
+    if (state.filters.replaceBg) {
+        sourceImg = processBackgroundReplacement(state.originalImage);
+    }
+    
+    ctx.filter = getCSSFilterString();
+    
+    const box = calculateVisualCropBox();
+    const scaleFactor = state.targetW_px / box.w;
+    
+    ctx.save();
+    ctx.translate(cropCanvas.width / 2 + state.crop.x * scaleFactor, cropCanvas.height / 2 + state.crop.y * scaleFactor);
+    ctx.rotate(state.crop.rotate * Math.PI / 180);
+    ctx.scale(state.crop.zoom * scaleFactor * state.crop.flipH, state.crop.zoom * scaleFactor);
+    
+    ctx.drawImage(sourceImg, -sourceImg.width / 2, -sourceImg.height / 2);
+    ctx.restore();
+    
+    return cropCanvas;
+}
+
+// --- Layout Sheet Grid packing (Step 3) ---
+function renderPrintSheet() {
+    if (!state.imageLoaded) return;
+    
+    const sizeKey = state.sheet.paperSize;
+    if (sizeKey === 'single') {
+        const singleCrop = generateHighResCropCanvas();
+        el.sheetCanvas.width = singleCrop.width;
+        el.sheetCanvas.height = singleCrop.height;
+        sheetCtx.clearRect(0, 0, el.sheetCanvas.width, el.sheetCanvas.height);
+        sheetCtx.drawImage(singleCrop, 0, 0);
+        
+        el.sheetDimTag.innerText = `Digital Photo: ${singleCrop.width} x ${singleCrop.height} px (${state.targetW_mm}x${state.targetH_mm} mm @ 300 DPI)`;
+        updatePrintOrientation(false); // Single digital defaults to portrait print
+        return;
+    }
+    
+    const paper = PAPERS[sizeKey];
+    if (!paper) return;
+    
+    let paperW_mm = paper.w_mm;
+    let paperH_mm = paper.h_mm;
+    
+    const photoW_mm = state.targetW_mm;
+    const photoH_mm = state.targetH_mm;
+    
+    const margin_mm = 8; // margins around paper edge
+    const gap_mm = state.sheet.gap;
+    
+    // Choose best portrait/landscape grid packing
+    const colsP = Math.floor((paperW_mm - 2 * margin_mm + gap_mm) / (photoW_mm + gap_mm));
+    const rowsP = Math.floor((paperH_mm - 2 * margin_mm + gap_mm) / (photoH_mm + gap_mm));
+    const totalP = Math.max(0, colsP) * Math.max(0, rowsP);
+    
+    const colsL = Math.floor((paperH_mm - 2 * margin_mm + gap_mm) / (photoW_mm + gap_mm));
+    const rowsL = Math.floor((paperW_mm - 2 * margin_mm + gap_mm) / (photoH_mm + gap_mm));
+    const totalL = Math.max(0, colsL) * Math.max(0, rowsL);
+    
+    let isLandscape = totalL > totalP;
+    if (isLandscape) {
+        paperW_mm = paper.h_mm;
+        paperH_mm = paper.w_mm;
+    }
+    
+    let cols = isLandscape ? colsL : colsP;
+    let rows = isLandscape ? rowsL : rowsP;
+    
+    // For standard small passport/visa photos on 4x8 or 4x6 card sheets, 
+    // force a standard 4x2 grid (8 photos) layout as requested
+    if ((sizeKey === '4x8' || sizeKey === '4x6') && photoW_mm < 60 && photoH_mm < 60) {
+        cols = 4;
+        rows = 2;
+        isLandscape = true;
+        paperW_mm = Math.max(paper.w_mm, paper.h_mm);
+        paperH_mm = Math.min(paper.w_mm, paper.h_mm);
+    }
+    
+    const canvasW = Math.round(paperW_mm * DPI_SCALE);
+    const canvasH = Math.round(paperH_mm * DPI_SCALE);
+    
+    el.sheetCanvas.width = canvasW;
+    el.sheetCanvas.height = canvasH;
+    
+    updatePrintOrientation(isLandscape);
+    
+    sheetCtx.fillStyle = '#ffffff';
+    sheetCtx.fillRect(0, 0, canvasW, canvasH);
+    
+    const croppedPhoto = generateHighResCropCanvas();
+    const photoW_px = Math.round(photoW_mm * DPI_SCALE);
+    const photoH_px = Math.round(photoH_mm * DPI_SCALE);
+    const gap_px = Math.round(gap_mm * DPI_SCALE);
+    
+    const gridW_mm = cols * photoW_mm + (cols - 1) * gap_mm;
+    const gridH_mm = rows * photoH_mm + (rows - 1) * gap_mm;
+    
+    const startX_px = Math.round(((paperW_mm - gridW_mm) / 2) * DPI_SCALE);
+    const startY_px = Math.round(((paperH_mm - gridH_mm) / 2) * DPI_SCALE);
+    
+    // Draw grid copies onto the canvas sheet
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            const x = startX_px + c * (photoW_px + gap_px);
+            const y = startY_px + r * (photoH_px + gap_px);
+            
+            if (state.sheet.showCutMarks) {
+                // 1. Draw outer black border around the cell (acting as grid lines)
+                sheetCtx.strokeStyle = '#000000';
+                sheetCtx.lineWidth = 1.5;
+                sheetCtx.strokeRect(x, y, photoW_px, photoH_px);
+                
+                // 2. Calculate inner portrait coordinates leaving a 2mm white border
+                const marginInner_px = Math.round(2 * DPI_SCALE); // 2mm margin
+                const x_port = x + marginInner_px;
+                const y_port = y + marginInner_px;
+                const w_port = photoW_px - 2 * marginInner_px;
+                const h_port = photoH_px - 2 * marginInner_px;
+                
+                // 3. Draw a thin grey border around the actual portrait image
+                sheetCtx.strokeStyle = '#cccccc';
+                sheetCtx.lineWidth = 1;
+                sheetCtx.strokeRect(x_port, y_port, w_port, h_port);
+                
+                // 4. Draw the cropped photo image inside
+                sheetCtx.drawImage(croppedPhoto, x_port, y_port, w_port, h_port);
+            } else {
+                // Draw standard photo directly
+                sheetCtx.drawImage(croppedPhoto, x, y, photoW_px, photoH_px);
+            }
+        }
+    }
+    
+    const count = cols * rows;
+    el.sheetDimTag.innerText = `Layout Sheet: ${canvasW} x ${canvasH} px (${count} photos on ${paperW_mm}x${paperH_mm} mm sheet @ 300 DPI)`;
+}
+
+// --- Downloads ---
+function downloadSinglePhoto() {
+    if (!state.imageLoaded) return;
+    showToast('Exporting digital photo...');
+    const croppedCanvas = generateHighResCropCanvas();
+    const dataUrl = croppedCanvas.toDataURL('image/jpeg', 0.95);
+    triggerDownload(dataUrl, `passport_photo_${state.presetKey}_${state.targetW_mm}x${state.targetH_mm}mm.jpg`);
+}
+
+function downloadPrintSheet() {
+    if (!state.imageLoaded || state.sheet.paperSize === 'single') return;
+    showToast('Exporting print layout card...');
+    const dataUrl = el.sheetCanvas.toDataURL('image/jpeg', 0.95);
+    triggerDownload(dataUrl, `passport_sheet_${state.sheet.paperSize}_${state.presetKey}.jpg`);
+}
+
+function triggerDownload(dataUrl, filename) {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = dataUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Download started!');
+}
+
+// --- Helpers ---
+function createRenderImage(img) {
+    const maxDim = 1000;
+    const canvas = document.createElement('canvas');
+    let w = img.width;
+    let h = img.height;
+    
+    if (w > maxDim || h > maxDim) {
+        if (w > h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+        } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+        }
+    }
+    
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
+}
+
+function updateBackgroundReplacementCache() {
+    if (!state.imageLoaded || !renderImage) return;
+    if (!bgCacheNeedUpdate) return;
+    
+    if (!state.filters.replaceBg) {
+        processedRenderImage = renderImage;
+    } else {
+        processedRenderImage = processBackgroundReplacement(renderImage);
+    }
+    bgCacheNeedUpdate = false;
+}
+
+function processBackgroundReplacement(sourceCanvasOrImg) {
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = sourceCanvasOrImg.width || sourceCanvasOrImg.videoWidth || 1000;
+    tempCanvas.height = sourceCanvasOrImg.height || sourceCanvasOrImg.videoHeight || 1000;
+    const tempCtx = tempCanvas.getContext('2d');
+    
+    tempCtx.drawImage(sourceCanvasOrImg, 0, 0);
+    
+    const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+    const data = imgData.data;
+    
+    const keyR = state.filters.bgKeyColor.r;
+    const keyG = state.filters.bgKeyColor.g;
+    const keyB = state.filters.bgKeyColor.b;
+    
+    const tolerance = state.filters.bgTolerance;
+    const feather = state.filters.bgFeather;
+    const replaceColorRGB = hexToRgb(state.filters.bgReplaceColor) || { r: 255, g: 255, b: 255 };
+    
+    const threshold = tolerance * 3.5;
+    const featherWidth = feather * 3.0;
+    
+    for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i+1];
+        const b = data[i+2];
+        const a = data[i+3];
+        
+        if (a === 0) continue;
+        
+        const dist = Math.sqrt((r - keyR)*(r - keyR) + (g - keyG)*(g - keyG) + (b - keyB)*(b - keyB));
+        
+        if (dist < threshold - featherWidth) {
+            data[i] = replaceColorRGB.r;
+            data[i+1] = replaceColorRGB.g;
+            data[i+2] = replaceColorRGB.b;
+        } else if (dist < threshold + featherWidth && featherWidth > 0) {
+            const blendFactor = (dist - (threshold - featherWidth)) / (2 * featherWidth);
+            data[i] = Math.round(replaceColorRGB.r * (1 - blendFactor) + r * blendFactor);
+            data[i+1] = Math.round(replaceColorRGB.g * (1 - blendFactor) + g * blendFactor);
+            data[i+2] = Math.round(replaceColorRGB.b * (1 - blendFactor) + b * blendFactor);
+        }
+    }
+    
+    tempCtx.putImageData(imgData, 0, 0);
+    return tempCanvas;
+}
+
+function hexToRgb(hex) {
+    const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
+    const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b);
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex);
+    return result ? {
+        r: parseInt(result[1], 16),
+        g: parseInt(result[2], 16),
+        b: parseInt(result[3], 16)
+    } : null;
+}
+
+function showToast(msg) {
+    el.toast.innerText = msg;
+    el.toast.classList.remove('hidden');
+    if (el.toast.timeoutId) clearTimeout(el.toast.timeoutId);
+    el.toast.timeoutId = setTimeout(() => el.toast.classList.add('hidden'), 3000);
+}
+
+function updatePrintOrientation(isLandscape) {
+    let styleEl = document.getElementById('print-orientation-style');
+    if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'print-orientation-style';
+        document.head.appendChild(styleEl);
+    }
+    styleEl.innerHTML = `@media print { @page { size: ${isLandscape ? 'landscape' : 'portrait'}; margin: 0; } }`;
+}
+
+function showModal(modalEl) { modalEl.classList.remove('hidden'); }
+function hideModal(modalEl) { modalEl.classList.add('hidden'); }
+
+// --- Startup DOM listener ---
+window.addEventListener('DOMContentLoaded', () => {
+    init();
+});
