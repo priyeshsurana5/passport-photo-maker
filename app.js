@@ -27,6 +27,12 @@ const state = {
         rotate: 0,   // degrees
         flipH: 1,    // 1 or -1
     },
+    cropBox: {
+        x: 150,
+        y: 50,
+        w: 300,
+        h: 385
+    },
     presetKey: 'in',
     targetW_px: 413,
     targetH_px: 531,
@@ -150,6 +156,11 @@ const sheetCtx = el.sheetCanvas.getContext('2d');
 
 // --- Global helper variables ---
 let isDragging = false;
+let isResizing = false;
+let isPanningBox = false;
+let activeHandle = null;
+let startBoxX = 0;
+let startBoxY = 0;
 let startDragX = 0;
 let startDragY = 0;
 let baseCropX = 0;
@@ -611,6 +622,7 @@ function loadImage(src) {
         bgCacheNeedUpdate = true;
         updateBackgroundReplacementCache();
         autoZoomToFit();
+        resetCropBox();
         
         goToStep(2);
         showToast('Image loaded successfully!');
@@ -649,6 +661,27 @@ function setPreset(key) {
     state.targetH_px = preset.h_px;
     
     autoZoomToFit();
+    resetCropBox();
+}
+
+function resetCropBox() {
+    const canvas = el.cropCanvas;
+    const aspect = state.targetW_mm / state.targetH_mm;
+    
+    let h = canvas.height * 0.75;
+    let w = h * aspect;
+    
+    if (w > canvas.width * 0.75) {
+        w = canvas.width * 0.75;
+        h = w / aspect;
+    }
+    
+    state.cropBox = {
+        x: (canvas.width - w) / 2,
+        y: (canvas.height - h) / 2,
+        w: w,
+        h: h
+    };
 }
 
 // --- Drawing logic for Crop Canvas ---
@@ -683,7 +716,8 @@ function drawCropCanvas() {
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
     
-    const box = calculateVisualCropBox();
+    const box = state.cropBox;
+    const boxCenterX = box.x + box.w / 2;
     
     // 1. Draw Image
     ctx.save();
@@ -703,21 +737,21 @@ function drawCropCanvas() {
     ctx.fillRect(0, box.y, box.x, box.h);
     ctx.fillRect(box.x + box.w, box.y, canvas.width - (box.x + box.w), box.h);
     
-    // 3. Draw Crop Outline
-    ctx.strokeStyle = "rgba(225, 29, 72, 0.9)"; // Crimson border matching theme
-    ctx.lineWidth = 2.5;
+    // 3. Draw Crop Outline (thin white line)
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.lineWidth = 1;
     ctx.strokeRect(box.x, box.y, box.w, box.h);
     
-    // 4. Draw Guidelines
+    // 4. Draw Guidelines (aligned to the box)
     if (state.showGuides) {
-        ctx.strokeStyle = "rgba(225, 29, 72, 0.55)";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+        ctx.lineWidth = 1;
         ctx.setLineDash([5, 5]);
         
         // Vertical Center
         ctx.beginPath();
-        ctx.moveTo(centerX, box.y);
-        ctx.lineTo(centerX, box.y + box.h);
+        ctx.moveTo(boxCenterX, box.y);
+        ctx.lineTo(boxCenterX, box.y + box.h);
         ctx.stroke();
         
         // Eyes (~40% from top)
@@ -735,7 +769,7 @@ function drawCropCanvas() {
         ctx.stroke();
         
         // Oval Guide
-        const ovalX = centerX;
+        const ovalX = boxCenterX;
         const ovalY = box.y + box.h * 0.47;
         const radiusX = box.w * 0.23;
         const radiusY = box.h * 0.32;
@@ -746,6 +780,57 @@ function drawCropCanvas() {
         
         ctx.setLineDash([]); // Reset
     }
+    
+    // 5. Draw Interactive Handles (L-shaped corners & straight edge handles)
+    ctx.fillStyle = '#ffffff';
+    const len = 16;
+    const thick = 3;
+    
+    // Top-Left L-corner
+    ctx.fillRect(box.x - 1, box.y - 1, len, thick);
+    ctx.fillRect(box.x - 1, box.y - 1, thick, len);
+    
+    // Top-Right L-corner
+    ctx.fillRect(box.x + box.w - len + 1, box.y - 1, len, thick);
+    ctx.fillRect(box.x + box.w - thick + 1, box.y - 1, thick, len);
+    
+    // Bottom-Left L-corner
+    ctx.fillRect(box.x - 1, box.y + box.h - thick + 1, len, thick);
+    ctx.fillRect(box.x - 1, box.y + box.h - len + 1, thick, len);
+    
+    // Bottom-Right L-corner
+    ctx.fillRect(box.x + box.w - len + 1, box.y + box.h - thick + 1, len, thick);
+    ctx.fillRect(box.x + box.w - thick + 1, box.y + box.h - len + 1, thick, len);
+    
+    // Straight mid-edge handles
+    const edgeLen = 12;
+    ctx.fillRect(box.x + box.w/2 - edgeLen/2, box.y - 1, edgeLen, thick); // top edge center
+    ctx.fillRect(box.x + box.w/2 - edgeLen/2, box.y + box.h - thick + 1, edgeLen, thick); // bottom edge center
+    ctx.fillRect(box.x - 1, box.y + box.h/2 - edgeLen/2, thick, edgeLen); // left edge center
+    ctx.fillRect(box.x + box.w - thick + 1, box.y + box.h/2 - edgeLen/2, thick, edgeLen); // right edge center
+    
+    // 6. Draw Crop Dimensions Pixel Badge (Floating at bottom inside the box)
+    const scaleCanvas = state.crop.zoom * (renderImage.width / state.originalImage.width);
+    const cropPixelW = Math.round(box.w / scaleCanvas);
+    const cropPixelH = Math.round(box.h / scaleCanvas);
+    const badgeText = `${cropPixelW} x ${cropPixelH}`;
+    
+    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const textWidth = ctx.measureText(badgeText).width;
+    const badgeW = textWidth + 16;
+    const badgeH = 22;
+    const badgeX = box.x + box.w / 2 - badgeW / 2;
+    const badgeY = box.y + box.h - 12 - badgeH;
+    
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4);
+    ctx.fill();
+    
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, box.x + box.w / 2, badgeY + badgeH / 2);
 }
 
 function getCSSFilterString() {
@@ -772,30 +857,95 @@ function getCSSFilterString() {
 }
 
 // --- Drag & Click Sampling handlers ---
+// --- Drag & Click Sampling handlers ---
 function startDrag(e) {
     if (!state.imageLoaded || state.currentStep !== 2) return;
     
+    const rect = el.cropCanvas.getBoundingClientRect();
+    const mouseX = ((e.clientX - rect.left) / rect.width) * el.cropCanvas.width;
+    const mouseY = ((e.clientY - rect.top) / rect.height) * el.cropCanvas.height;
+    
+    const box = state.cropBox;
+    const tol = 15;
+    
     isDragging = true;
-    startDragX = e.clientX;
-    startDragY = e.clientY;
+    startDragX = mouseX;
+    startDragY = mouseY;
     dragMoved = false;
     
-    baseCropX = state.crop.x;
-    baseCropY = state.crop.y;
+    // Check if clicked a handle
+    let handle = null;
+    if (Math.hypot(mouseX - box.x, mouseY - box.y) < tol) handle = 'tl';
+    else if (Math.hypot(mouseX - (box.x + box.w), mouseY - box.y) < tol) handle = 'tr';
+    else if (Math.hypot(mouseX - box.x, mouseY - (box.y + box.h)) < tol) handle = 'bl';
+    else if (Math.hypot(mouseX - (box.x + box.w), mouseY - (box.y + box.h)) < tol) handle = 'br';
+    else if (Math.hypot(mouseX - (box.x + box.w/2), mouseY - box.y) < tol) handle = 't';
+    else if (Math.hypot(mouseX - (box.x + box.w/2), mouseY - (box.y + box.h)) < tol) handle = 'b';
+    else if (Math.hypot(mouseX - box.x, mouseY - (box.y + box.h/2)) < tol) handle = 'l';
+    else if (Math.hypot(mouseX - (box.x + box.w), mouseY - (box.y + box.h/2)) < tol) handle = 'r';
+    
+    if (handle) {
+        isResizing = true;
+        activeHandle = handle;
+    } else if (mouseX >= box.x && mouseX <= box.x + box.w && mouseY >= box.y && mouseY <= box.y + box.h) {
+        isPanningBox = true;
+        startBoxX = box.x;
+        startBoxY = box.y;
+    } else {
+        // Drag image fallback
+        baseCropX = state.crop.x;
+        baseCropY = state.crop.y;
+    }
 }
 
 function drag(e) {
-    if (!isDragging) return;
+    if (!state.imageLoaded || state.currentStep !== 2) return;
     
-    const dx = e.clientX - startDragX;
-    const dy = e.clientY - startDragY;
+    const rect = el.cropCanvas.getBoundingClientRect();
+    const mouseX = ((e.clientX - rect.left) / rect.width) * el.cropCanvas.width;
+    const mouseY = ((e.clientY - rect.top) / rect.height) * el.cropCanvas.height;
     
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+    if (!isDragging) {
+        // Hover cursor updates
+        const box = state.cropBox;
+        const tol = 15;
+        let cursor = 'default';
+        if (Math.hypot(mouseX - box.x, mouseY - box.y) < tol) cursor = 'nwse-resize';
+        else if (Math.hypot(mouseX - (box.x + box.w), mouseY - box.y) < tol) cursor = 'nesw-resize';
+        else if (Math.hypot(mouseX - box.x, mouseY - (box.y + box.h)) < tol) cursor = 'nesw-resize';
+        else if (Math.hypot(mouseX - (box.x + box.w), mouseY - (box.y + box.h)) < tol) cursor = 'nwse-resize';
+        else if (Math.hypot(mouseX - (box.x + box.w/2), mouseY - box.y) < tol) cursor = 'ns-resize';
+        else if (Math.hypot(mouseX - (box.x + box.w/2), mouseY - (box.y + box.h)) < tol) cursor = 'ns-resize';
+        else if (Math.hypot(mouseX - box.x, mouseY - (box.y + box.h/2)) < tol) cursor = 'ew-resize';
+        else if (Math.hypot(mouseX - (box.x + box.w), mouseY - (box.y + box.h/2)) < tol) cursor = 'ew-resize';
+        else if (mouseX >= box.x && mouseX <= box.x + box.w && mouseY >= box.y && mouseY <= box.y + box.h) cursor = 'move';
+        
+        el.cropCanvas.style.cursor = cursor;
+        return;
+    }
+    
+    const dx = mouseX - startDragX;
+    const dy = mouseY - startDragY;
+    
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
         dragMoved = true;
     }
     
-    state.crop.x = baseCropX + dx;
-    state.crop.y = baseCropY + dy;
+    if (isResizing) {
+        resizeCropBox(mouseX, mouseY);
+    } else if (isPanningBox) {
+        const box = state.cropBox;
+        let x = startBoxX + dx;
+        let y = startBoxY + dy;
+        box.x = Math.max(0, Math.min(el.cropCanvas.width - box.w, x));
+        box.y = Math.max(0, Math.min(el.cropCanvas.height - box.h, y));
+    } else {
+        // Drag image fallback
+        const clientDx = e.clientX - ((startDragX / el.cropCanvas.width) * rect.width + rect.left);
+        const clientDy = e.clientY - ((startDragY / el.cropCanvas.height) * rect.height + rect.top);
+        state.crop.x = baseCropX + clientDx;
+        state.crop.y = baseCropY + clientDy;
+    }
     
     drawCropCanvas();
 }
@@ -803,6 +953,9 @@ function drag(e) {
 function endDrag(e) {
     if (!isDragging) return;
     isDragging = false;
+    isResizing = false;
+    isPanningBox = false;
+    activeHandle = null;
     
     // Eyedropper sampling logic
     if (!dragMoved && state.filters.replaceBg && state.currentStep === 2 && e.clientX !== undefined) {
@@ -822,6 +975,73 @@ function endDrag(e) {
         } catch (err) {
             console.error("Sampling error:", err);
         }
+    }
+}
+
+function resizeCropBox(mouseX, mouseY) {
+    const box = state.cropBox;
+    const canvas = el.cropCanvas;
+    const aspect = state.targetW_mm / state.targetH_mm;
+    const minW = 80;
+    
+    if (activeHandle === 'br') {
+        let maxW = canvas.width - box.x;
+        let maxH = canvas.height - box.y;
+        let w = mouseX - box.x;
+        w = Math.max(minW, Math.min(w, maxW, maxH * aspect));
+        box.w = w;
+        box.h = w / aspect;
+    } else if (activeHandle === 'tr') {
+        let maxW = canvas.width - box.x;
+        let maxH = box.y + box.h;
+        let w = mouseX - box.x;
+        w = Math.max(minW, Math.min(w, maxW, maxH * aspect));
+        box.w = w;
+        box.h = w / aspect;
+        box.y = maxH - box.h;
+    } else if (activeHandle === 'bl') {
+        let maxW = box.x + box.w;
+        let maxH = canvas.height - box.y;
+        let w = maxW - mouseX;
+        w = Math.max(minW, Math.min(w, maxW, maxH * aspect));
+        box.w = w;
+        box.h = w / aspect;
+        box.x = maxW - box.w;
+    } else if (activeHandle === 'tl') {
+        let maxW = box.x + box.w;
+        let maxH = box.y + box.h;
+        let w = maxW - mouseX;
+        w = Math.max(minW, Math.min(w, maxW, maxH * aspect));
+        box.w = w;
+        box.h = w / aspect;
+        box.x = maxW - box.w;
+        box.y = maxH - box.h;
+    } else if (activeHandle === 't') {
+        let maxH = box.y + box.h;
+        let h = maxH - mouseY;
+        h = Math.max(minW / aspect, Math.min(h, maxH, (canvas.width - box.x) / aspect));
+        box.h = h;
+        box.w = h * aspect;
+        box.y = maxH - box.h;
+    } else if (activeHandle === 'b') {
+        let maxH = canvas.height - box.y;
+        let h = mouseY - box.y;
+        h = Math.max(minW / aspect, Math.min(h, maxH, (canvas.width - box.x) / aspect));
+        box.h = h;
+        box.w = h * aspect;
+    } else if (activeHandle === 'l') {
+        let maxW = box.x + box.w;
+        let w = maxW - mouseX;
+        w = Math.max(minW, Math.min(w, maxW, (canvas.height - box.y) * aspect));
+        box.w = w;
+        box.h = w / aspect;
+        box.x = maxW - box.w;
+    } else if (activeHandle === 'r') {
+        let maxW = canvas.width - box.x;
+        let w = mouseX - box.x;
+        w = Math.max(minW, Math.min(w, maxW, (canvas.height - box.y) * aspect));
+        box.w = w;
+        box.h = w / aspect;
     }
 }
 
@@ -926,13 +1146,29 @@ function generateHighResCropCanvas() {
     
     ctx.filter = getCSSFilterString();
     
-    const box = calculateVisualCropBox();
+    const box = state.cropBox;
+    const canvasCenterX = el.cropCanvas.width / 2;
+    const canvasCenterY = el.cropCanvas.height / 2;
+    
+    // Offset of the crop box center relative to the canvas center
+    const offX = (box.x + box.w / 2) - canvasCenterX;
+    const offY = (box.y + box.h / 2) - canvasCenterY;
+    
+    // Scale factor to map canvas-space crop box to high-res target dimensions
     const scaleFactor = state.targetW_px / box.w;
     
+    // In high-res canvas space (centered):
+    const destCenterX = cropCanvas.width / 2;
+    const destCenterY = cropCanvas.height / 2;
+    
     ctx.save();
-    ctx.translate(cropCanvas.width / 2 + state.crop.x * scaleFactor, cropCanvas.height / 2 + state.crop.y * scaleFactor);
+    // Translate to center and apply crop offset (scaled)
+    ctx.translate(destCenterX - offX * scaleFactor, destCenterY - offY * scaleFactor);
     ctx.rotate(state.crop.rotate * Math.PI / 180);
-    ctx.scale(state.crop.zoom * scaleFactor * state.crop.flipH, state.crop.zoom * scaleFactor);
+    
+    // The total scale factor is the user's zoom multiplied by the mapping scale factor
+    const totalScale = state.crop.zoom * (renderImage.width / sourceImg.width) * scaleFactor;
+    ctx.scale(totalScale * state.crop.flipH, totalScale);
     
     ctx.drawImage(sourceImg, -sourceImg.width / 2, -sourceImg.height / 2);
     ctx.restore();
