@@ -48,10 +48,12 @@ const state = {
         bgKeyColor: { r: 240, g: 240, b: 240 },
         bgReplaceColor: '#ffffff',
         bgTolerance: 30,
-        bgFeather: 5
+        bgFeather: 5,
+        sampleX: 10,
+        sampleY: 10
     },
     sheet: {
-        paperSize: '4x8',
+        paperSize: '4x6',
         gap: 0, // mm
         showCutMarks: true
     }
@@ -282,7 +284,16 @@ function init() {
         opt.addEventListener('click', () => {
             el.colorOptions.forEach(o => o.classList.remove('active'));
             opt.classList.add('active');
-            state.filters.bgReplaceColor = opt.dataset.color;
+            
+            if (opt.dataset.color === 'original') {
+                state.filters.replaceBg = false;
+                el.canvasContainer.classList.remove('sampling');
+            } else {
+                state.filters.replaceBg = true;
+                state.filters.bgReplaceColor = opt.dataset.color;
+                el.canvasContainer.classList.add('sampling');
+            }
+            
             bgCacheNeedUpdate = true;
             updateBackgroundReplacementCache();
             drawCropCanvas();
@@ -291,8 +302,12 @@ function init() {
 
     el.bgCustomColor.addEventListener('input', (e) => {
         el.colorOptions.forEach(o => o.classList.remove('active'));
-        document.querySelector('.custom-picker-btn').classList.add('active');
+        const customPickerBtn = document.querySelector('.custom-picker-btn');
+        if (customPickerBtn) customPickerBtn.classList.add('active');
+        state.filters.replaceBg = true;
         state.filters.bgReplaceColor = e.target.value;
+        el.canvasContainer.classList.add('sampling');
+        
         bgCacheNeedUpdate = true;
         updateBackgroundReplacementCache();
         drawCropCanvas();
@@ -618,6 +633,8 @@ function loadImage(src) {
         const sampleCtx = renderImage.getContext('2d');
         const pixel = sampleCtx.getImageData(10, 10, 1, 1).data;
         state.filters.bgKeyColor = { r: pixel[0], g: pixel[1], b: pixel[2] };
+        state.filters.sampleX = 10;
+        state.filters.sampleY = 10;
         
         bgCacheNeedUpdate = true;
         updateBackgroundReplacementCache();
@@ -967,6 +984,8 @@ function endDrag(e) {
             const pixel = cropCtx.getImageData(Math.round(clickX), Math.round(clickY), 1, 1).data;
             if (pixel[3] > 0) {
                 state.filters.bgKeyColor = { r: pixel[0], g: pixel[1], b: pixel[2] };
+                state.filters.sampleX = clickX;
+                state.filters.sampleY = clickY;
                 bgCacheNeedUpdate = true;
                 updateBackgroundReplacementCache();
                 drawCropCanvas();
@@ -1065,16 +1084,15 @@ function resetFilters() {
     state.filters.saturation = 0;
     state.filters.presetFilter = 'normal';
     state.filters.replaceBg = false;
-    state.filters.bgReplaceColor = '#ffffff';
+    state.filters.bgReplaceColor = 'original';
     state.filters.bgTolerance = 30;
     state.filters.bgFeather = 5;
     
-    el.toggleReplaceBg.checked = false;
-    el.bgChangerControls.classList.add('hidden');
+    if (el.toggleReplaceBg) el.toggleReplaceBg.checked = false;
     el.canvasContainer.classList.remove('sampling');
     
     el.colorOptions.forEach(o => o.classList.remove('active'));
-    if (el.colorOptions[0]) el.colorOptions[0].classList.add('active'); // White
+    if (el.colorOptions[0]) el.colorOptions[0].classList.add('active'); // Original BG
     el.bgCustomColor.value = '#ffffff';
     
     el.sliderTolerance.value = 30;
@@ -1112,12 +1130,12 @@ function resetAll() {
     el.presetCards[0].classList.add('active');
     state.presetKey = 'in';
     
-    // Set 4x8 default layouts
-    state.sheet.paperSize = '4x8';
+    // Set 4x6 default layouts
+    state.sheet.paperSize = '4x6';
     state.sheet.gap = 0;
-    el.headerPaperSize.value = '4x8';
+    el.headerPaperSize.value = '4x6';
     if (el.paperSize) {
-        el.paperSize.value = '4x8';
+        el.paperSize.value = '4x6';
     }
     el.sliderGap.value = 0;
     el.gapVal.innerText = '0mm';
@@ -1356,13 +1374,14 @@ function updateBackgroundReplacementCache() {
 
 function processBackgroundReplacement(sourceCanvasOrImg) {
     const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = sourceCanvasOrImg.width || sourceCanvasOrImg.videoWidth || 1000;
-    tempCanvas.height = sourceCanvasOrImg.height || sourceCanvasOrImg.videoHeight || 1000;
+    const w = sourceCanvasOrImg.width || sourceCanvasOrImg.videoWidth || 1000;
+    const h = sourceCanvasOrImg.height || sourceCanvasOrImg.videoHeight || 1000;
+    tempCanvas.width = w;
+    tempCanvas.height = h;
     const tempCtx = tempCanvas.getContext('2d');
-    
     tempCtx.drawImage(sourceCanvasOrImg, 0, 0);
     
-    const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+    const imgData = tempCtx.getImageData(0, 0, w, h);
     const data = imgData.data;
     
     const keyR = state.filters.bgKeyColor.r;
@@ -1374,27 +1393,117 @@ function processBackgroundReplacement(sourceCanvasOrImg) {
     const replaceColorRGB = hexToRgb(state.filters.bgReplaceColor) || { r: 255, g: 255, b: 255 };
     
     const threshold = tolerance * 3.5;
-    const featherWidth = feather * 3.0;
     
-    for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i+1];
-        const b = data[i+2];
-        const a = data[i+3];
+    // Visited map for flood fill
+    const visited = new Uint8Array(w * h);
+    const queue = [];
+    
+    // Seed points along the borders to catch the background thoroughly
+    const step = 5;
+    for (let x = 0; x < w; x += step) {
+        queue.push(x, 0);
+        queue.push(x, h - 1);
+    }
+    for (let y = 0; y < h; y += step) {
+        queue.push(0, y);
+        queue.push(w - 1, y);
+    }
+    
+    // Add exact corners
+    queue.push(0, 0);
+    queue.push(w - 1, 0);
+    queue.push(0, h - 1);
+    queue.push(w - 1, h - 1);
+    
+    // Add clicked sample coordinate scaled to target width/height
+    let sourceScale = w / el.cropCanvas.width;
+    if (state.filters.sampleX !== undefined) {
+        const sx = Math.round(state.filters.sampleX * sourceScale);
+        const sy = Math.round(state.filters.sampleY * sourceScale);
+        if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+            queue.push(sx, sy);
+        }
+    }
+    
+    // Flood fill traversal
+    let head = 0;
+    while (head < queue.length) {
+        const cx = queue[head++];
+        const cy = queue[head++];
         
-        if (a === 0) continue;
+        const idx = cy * w + cx;
+        if (visited[idx]) continue;
+        visited[idx] = 1;
         
-        const dist = Math.sqrt((r - keyR)*(r - keyR) + (g - keyG)*(g - keyG) + (b - keyB)*(b - keyB));
+        // 4-connected neighbors
+        const neighbors = [
+            cx - 1, cy,
+            cx + 1, cy,
+            cx, cy - 1,
+            cx, cy + 1
+        ];
         
-        if (dist < threshold - featherWidth) {
-            data[i] = replaceColorRGB.r;
-            data[i+1] = replaceColorRGB.g;
-            data[i+2] = replaceColorRGB.b;
-        } else if (dist < threshold + featherWidth && featherWidth > 0) {
-            const blendFactor = (dist - (threshold - featherWidth)) / (2 * featherWidth);
-            data[i] = Math.round(replaceColorRGB.r * (1 - blendFactor) + r * blendFactor);
-            data[i+1] = Math.round(replaceColorRGB.g * (1 - blendFactor) + g * blendFactor);
-            data[i+2] = Math.round(replaceColorRGB.b * (1 - blendFactor) + b * blendFactor);
+        for (let i = 0; i < neighbors.length; i += 2) {
+            const nx = neighbors[i];
+            const ny = neighbors[i+1];
+            
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                const nIdx = ny * w + nx;
+                if (!visited[nIdx]) {
+                    const pxIdx = nIdx * 4;
+                    const r = data[pxIdx];
+                    const g = data[pxIdx+1];
+                    const b = data[pxIdx+2];
+                    
+                    const dist = Math.sqrt((r - keyR)*(r - keyR) + (g - keyG)*(g - keyG) + (b - keyB)*(b - keyB));
+                    if (dist < threshold) {
+                        queue.push(nx, ny);
+                    }
+                }
+            }
+        }
+    }
+    
+    // Apply feathered background replacement on the mask
+    const featherWidth = feather;
+    if (featherWidth > 0) {
+        // Average neighbor visited values to get simple edge softness
+        const smoothMask = new Float32Array(w * h);
+        for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+                const idx = y * w + x;
+                let sum = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        sum += visited[(y + dy) * w + (x + dx)];
+                    }
+                }
+                smoothMask[idx] = sum / 9;
+            }
+        }
+        
+        for (let i = 0; i < w * h; i++) {
+            const maskVal = smoothMask[i];
+            if (maskVal > 0) {
+                const pxIdx = i * 4;
+                const r = data[pxIdx];
+                const g = data[pxIdx+1];
+                const b = data[pxIdx+2];
+                
+                data[pxIdx] = Math.round(replaceColorRGB.r * maskVal + r * (1 - maskVal));
+                data[pxIdx+1] = Math.round(replaceColorRGB.g * maskVal + g * (1 - maskVal));
+                data[pxIdx+2] = Math.round(replaceColorRGB.b * maskVal + b * (1 - maskVal));
+            }
+        }
+    } else {
+        // Flat replacement
+        for (let i = 0; i < w * h; i++) {
+            if (visited[i]) {
+                const pxIdx = i * 4;
+                data[pxIdx] = replaceColorRGB.r;
+                data[pxIdx+1] = replaceColorRGB.g;
+                data[pxIdx+2] = replaceColorRGB.b;
+            }
         }
     }
     

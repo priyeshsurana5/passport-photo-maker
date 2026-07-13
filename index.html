@@ -24,8 +24,8 @@
                 <div class="form-group-horizontal">
                     <label for="header-paper-size">Paper Size</label>
                     <select id="header-paper-size" class="form-control-sm">
-                        <option value="4x8" selected>4 x 8 inches (10 x 20 cm)</option>
-                        <option value="4x6">4 x 6 inches (10 x 15 cm)</option>
+                        <option value="4x8">4 x 8 inches (10 x 20 cm)</option>
+                        <option value="4x6" selected>4 x 6 inches (10 x 15 cm)</option>
                         <option value="5x7">5 x 7 inches (13 x 18 cm)</option>
                         <option value="a4">A4 Sheet (210 x 297 mm)</option>
                         <option value="single">Single Photo (Digital Only)</option>
@@ -160,22 +160,14 @@
                                 </div>
 
                                 <div class="control-card bg-changer-card">
-                                    <div class="toggle-group">
-                                        <label class="toggle-switch">
-                                            <input type="checkbox" id="toggle-replace-bg">
-                                            <span class="slider-toggle"></span>
-                                        </label>
-                                        <strong>Enable BG Replacement</strong>
-                                    </div>
-                                    
-                                    <div id="bg-changer-controls" class="bg-changer-controls hidden">
+                                    <div id="bg-changer-controls" class="bg-changer-controls">
                                         <div class="control-row">
                                             <label>New Background Color</label>
                                             <div class="color-presets-wrapper">
-                                                <div class="color-option active" data-color="#ffffff" style="background-color: #ffffff;" title="White"></div>
+                                                <div class="color-option active" data-color="original" title="Original BG" style="background: linear-gradient(45deg, transparent 40%, #ef4444 40%, #ef4444 60%, transparent 60%), #f1f5f9; border: 1.5px solid var(--border-color);"></div>
+                                                <div class="color-option" data-color="#ffffff" style="background-color: #ffffff;" title="White"></div>
                                                 <div class="color-option" data-color="#b9ddf9" style="background-color: #b9ddf9;" title="Light Blue"></div>
                                                 <div class="color-option" data-color="#1d4ed8" style="background-color: #1d4ed8;" title="Royal Blue"></div>
-                                                <div class="color-option" data-color="#e2e8f0" style="background-color: #e2e8f0;" title="Light Gray"></div>
                                                 <div class="color-option custom-picker-btn" title="Custom Color">
                                                     <input type="color" id="bg-custom-color" value="#ffffff">
                                                 </div>
@@ -185,8 +177,8 @@
                                             <div class="slider-header-row">
                                                 <label>Tolerance</label>
                                                 <span id="tolerance-val" class="slider-badge">30</span>
-                                            </div>
-                                            <input type="range" id="slider-tolerance" min="5" max="80" step="1" value="30" class="slider">
+                                             </div>
+                                             <input type="range" id="slider-tolerance" min="5" max="80" step="1" value="30" class="slider">
                                         </div>
                                         <div class="control-row">
                                             <div class="slider-header-row">
@@ -196,7 +188,7 @@
                                             <input type="range" id="slider-feather" min="0" max="20" step="1" value="5" class="slider">
                                         </div>
                                         <div class="info-note">
-                                            💡 Click on the photo background to change the sampled color key.
+                                            💡 Select a color, then click on the photo background to change the sampled color key.
                                         </div>
                                     </div>
                                 </div>
@@ -264,8 +256,8 @@
                             <div class="form-group" style="margin-bottom: 1.25rem; width: 100%;">
                                 <label for="paper-size" style="font-size: 0.75rem; font-weight: 800; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 0.45rem;">Print Sheet Layout</label>
                                 <select id="paper-size" class="form-control-sm" style="width: 100%;">
-                                    <option value="4x8" selected>4 x 8 inches (10 x 20 cm)</option>
-                                    <option value="4x6">4 x 6 inches (10 x 15 cm)</option>
+                                    <option value="4x8">4 x 8 inches (10 x 20 cm)</option>
+                                    <option value="4x6" selected>4 x 6 inches (10 x 15 cm)</option>
                                     <option value="5x7">5 x 7 inches (13 x 18 cm)</option>
                                     <option value="a4">A4 Sheet (210 x 297 mm)</option>
                                     <option value="single">Single Photo (Digital Only)</option>
