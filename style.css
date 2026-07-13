@@ -351,15 +351,15 @@ p {
 }
 
 .btn-secondary {
-    background-color: #ffffff;
+    background-color: var(--bg-surface);
     border: 1px solid var(--border-color);
-    color: var(--text-secondary);
+    color: var(--text-primary);
     box-shadow: var(--shadow-sm);
 }
 
 .btn-secondary:hover {
     background-color: var(--bg-main);
-    border-color: rgba(15, 23, 42, 0.15);
+    border-color: var(--border-color-focus);
     color: var(--text-primary);
 }
 
@@ -570,7 +570,27 @@ p {
 }
 
 .upload-btn {
+    margin-bottom: 0;
+}
+
+.upload-actions-row {
+    display: flex;
+    gap: 1rem;
     margin-bottom: 1.25rem;
+    width: 100%;
+    justify-content: center;
+    z-index: 10;
+}
+
+.upload-actions-row .btn {
+    margin-bottom: 0;
+}
+
+@media (max-width: 480px) {
+    .upload-actions-row {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
 }
 
 .upload-drag-text {
@@ -996,7 +1016,7 @@ input:checked + .slider-toggle:before {
 }
 
 .btn-preset {
-    background-color: #ffffff;
+    background-color: var(--bg-surface);
     border: 1px solid var(--border-color);
     color: var(--text-secondary);
     font-size: 0.75rem;
@@ -1009,7 +1029,7 @@ input:checked + .slider-toggle:before {
 
 .btn-preset:hover {
     color: var(--text-primary);
-    border-color: rgba(15, 23, 42, 0.15);
+    border-color: var(--border-color-focus);
 }
 
 .btn-preset.active {
@@ -1053,7 +1073,7 @@ input:checked + .slider-toggle:before {
     max-width: 100%;
     max-height: 100%;
     box-shadow: var(--shadow-lg);
-    background-color: #e2e8f0;
+    background-color: var(--bg-surface);
     border-radius: var(--radius-sm);
     border: 1px solid rgba(0, 0, 0, 0.04);
     cursor: grab;
@@ -1139,7 +1159,7 @@ input:checked + .slider-toggle:before {
 }
 
 .modal-box {
-    background-color: #ffffff;
+    background-color: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
     width: 90%;

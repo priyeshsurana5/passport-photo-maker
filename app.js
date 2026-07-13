@@ -214,7 +214,10 @@ function init() {
 
     // Webcam Modal Event binding
     if (el.btnOpenWebcam) {
-        el.btnOpenWebcam.addEventListener('click', startWebcam);
+        el.btnOpenWebcam.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startWebcam();
+        });
     }
     el.btnCancelCapture.addEventListener('click', stopWebcam);
     el.btnCloseWebcamModal.addEventListener('click', stopWebcam);
