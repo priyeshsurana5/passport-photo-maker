@@ -95,6 +95,30 @@ p {
     align-items: center;
 }
 
+.header-brand {
+    font-weight: 800;
+    font-size: 1.2rem;
+    letter-spacing: -0.025em;
+    margin-right: 1.75rem;
+    display: flex;
+    align-items: center;
+    border-right: 1.5px solid var(--border-color);
+    padding-right: 1.75rem;
+    height: 32px;
+    background: linear-gradient(
+        to right,
+        #e11d48 0%,
+        #ec4899 35%,
+        #8b5cf6 65%,
+        #e11d48 100%
+    );
+    background-size: 200% auto;
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: shimmer 5s linear infinite;
+}
+
 .form-group-horizontal {
     display: flex;
     align-items: center;
@@ -239,11 +263,99 @@ p {
 }
 
 .upload-title {
-    font-size: 2.5rem;
+    font-size: 2.75rem;
     font-weight: 800;
     text-align: center;
-    color: var(--text-primary);
     letter-spacing: -0.03em;
+    background: linear-gradient(
+        to right,
+        #e11d48 0%,
+        #ec4899 25%,
+        #8b5cf6 50%,
+        #f43f5e 75%,
+        #e11d48 100%
+    );
+    background-size: 200% auto;
+    color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    filter: drop-shadow(0 4px 12px rgba(225, 29, 72, 0.12));
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+    animation: 
+        track-in 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards,
+        shimmer 5s linear infinite;
+    cursor: default;
+}
+
+.upload-title:hover {
+    transform: scale(1.03);
+}
+
+.upload-brand-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    text-align: center;
+}
+
+.brand-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--accent-crimson);
+    background-color: var(--accent-crimson-light);
+    padding: 0.3rem 0.85rem;
+    border-radius: var(--radius-full);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.65rem;
+    border: 1px solid rgba(225, 29, 72, 0.12);
+    box-shadow: 0 2px 8px rgba(225, 29, 72, 0.04);
+    opacity: 0;
+    animation: fade-in-up 0.8s cubic-bezier(0.25, 1, 0.5, 1) 0.2s forwards;
+}
+
+.upload-subtitle {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: -0.01em;
+    opacity: 0;
+    animation: fade-in-up 0.8s cubic-bezier(0.25, 1, 0.5, 1) 0.5s forwards;
+}
+
+/* --- Brand Animations Keyframes --- */
+@keyframes shimmer {
+    0% {
+        background-position: 0% center;
+    }
+    100% {
+        background-position: -200% center;
+    }
+}
+
+@keyframes track-in {
+    0% {
+        letter-spacing: 0.15em;
+        opacity: 0;
+        filter: blur(4px);
+    }
+    100% {
+        letter-spacing: -0.03em;
+        opacity: 1;
+        filter: blur(0);
+    }
+}
+
+@keyframes fade-in-up {
+    0% {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .upload-card {
@@ -1112,6 +1224,10 @@ input:checked + .slider-toggle:before {
     .editor-header {
         padding: 0 1rem !important;
         height: 55px;
+    }
+
+    .header-brand {
+        display: none !important;
     }
 
     .upload-card {

@@ -8,10 +8,7 @@ const PRESETS = {
 };
 
 const PAPERS = {
-    '4x8': { name: '4" x 8" Photo Card (10 x 20 cm)', w_mm: 101.6, h_mm: 203.2 },
     '4x6': { name: '4" x 6" Photo Card (10 x 15 cm)', w_mm: 101.6, h_mm: 152.4 },
-    '5x7': { name: '5" x 7" Photo Card (13 x 18 cm)', w_mm: 127, h_mm: 177.8 },
-    a4: { name: 'A4 Sheet (210 x 297 mm)', w_mm: 210, h_mm: 297 },
     single: { name: 'Single Photo (Digital)', w_mm: 0, h_mm: 0 }
 };
 
@@ -55,7 +52,8 @@ const state = {
     sheet: {
         paperSize: '4x6',
         gap: 0, // mm
-        showCutMarks: true
+        showCutMarks: true,
+        copies: 8
     }
 };
 
@@ -118,6 +116,8 @@ const el = {
     // Step 3 (Export Page) Sidebar
     paperSize: document.getElementById('paper-size'),
     sheetSettingsCard: document.getElementById('sheet-settings-card'),
+    sliderCopies: document.getElementById('slider-copies'),
+    copiesVal: document.getElementById('copies-val'),
     sliderGap: document.getElementById('slider-gap'),
     gapVal: document.getElementById('gap-val'),
     toggleCutMarks: document.getElementById('toggle-cut-marks'),
@@ -265,20 +265,7 @@ function init() {
         drawCropCanvas();
     });
 
-    // Background Changer controls
-    el.toggleReplaceBg.addEventListener('change', (e) => {
-        state.filters.replaceBg = e.target.checked;
-        if (state.filters.replaceBg) {
-            el.bgChangerControls.classList.remove('hidden');
-            el.canvasContainer.classList.add('sampling');
-        } else {
-            el.bgChangerControls.classList.add('hidden');
-            el.canvasContainer.classList.remove('sampling');
-        }
-        bgCacheNeedUpdate = true;
-        updateBackgroundReplacementCache();
-        drawCropCanvas();
-    });
+
 
     el.colorOptions.forEach(opt => {
         opt.addEventListener('click', () => {
@@ -376,6 +363,12 @@ function init() {
         if (state.currentStep === 3) {
             renderPrintSheet();
         }
+    });
+
+    el.sliderCopies.addEventListener('input', (e) => {
+        state.sheet.copies = parseInt(e.target.value);
+        el.copiesVal.innerText = state.sheet.copies;
+        renderPrintSheet();
     });
 
     el.sliderGap.addEventListener('input', (e) => {
@@ -484,10 +477,17 @@ function updateSheetLayoutVisibility() {
         el.sheetSettingsCard.classList.add('hidden');
         el.btnDownloadSheet.classList.add('hidden');
         el.btnPrintSheet.classList.add('hidden');
+        
+        // Single mode: Download Digital Photo is primary
+        el.btnDownloadPhoto.className = 'btn btn-crimson btn-full';
     } else {
         el.sheetSettingsCard.classList.remove('hidden');
         el.btnDownloadSheet.classList.remove('hidden');
         el.btnPrintSheet.classList.remove('hidden');
+        
+        // Grid mode: Download Print Sheet is primary, digital is secondary
+        el.btnDownloadSheet.className = 'btn btn-crimson btn-full';
+        el.btnDownloadPhoto.className = 'btn btn-secondary btn-full';
     }
 }
 
@@ -957,11 +957,9 @@ function drag(e) {
         box.x = Math.max(0, Math.min(el.cropCanvas.width - box.w, x));
         box.y = Math.max(0, Math.min(el.cropCanvas.height - box.h, y));
     } else {
-        // Drag image fallback
-        const clientDx = e.clientX - ((startDragX / el.cropCanvas.width) * rect.width + rect.left);
-        const clientDy = e.clientY - ((startDragY / el.cropCanvas.height) * rect.height + rect.top);
-        state.crop.x = baseCropX + clientDx;
-        state.crop.y = baseCropY + clientDy;
+        // Drag image fallback (using canvas space coordinates for responsive dragging speed)
+        state.crop.x = baseCropX + dx;
+        state.crop.y = baseCropY + dy;
     }
     
     drawCropCanvas();
@@ -1133,12 +1131,20 @@ function resetAll() {
     // Set 4x6 default layouts
     state.sheet.paperSize = '4x6';
     state.sheet.gap = 0;
+    state.sheet.copies = 8;
     el.headerPaperSize.value = '4x6';
     if (el.paperSize) {
         el.paperSize.value = '4x6';
     }
     el.sliderGap.value = 0;
     el.gapVal.innerText = '0mm';
+    if (el.sliderCopies) {
+        el.sliderCopies.value = 8;
+        el.sliderCopies.max = 8;
+    }
+    if (el.copiesVal) {
+        el.copiesVal.innerText = '8';
+    }
     el.toggleCutMarks.checked = true;
     state.sheet.showCutMarks = true;
     
@@ -1251,6 +1257,9 @@ function renderPrintSheet() {
         paperH_mm = Math.min(paper.w_mm, paper.h_mm);
     }
     
+    const maxCopies = cols * rows;
+    updateCopiesSliderRange(maxCopies);
+
     const canvasW = Math.round(paperW_mm * DPI_SCALE);
     const canvasH = Math.round(paperH_mm * DPI_SCALE);
     
@@ -1274,8 +1283,14 @@ function renderPrintSheet() {
     const startY_px = Math.round(((paperH_mm - gridH_mm) / 2) * DPI_SCALE);
     
     // Draw grid copies onto the canvas sheet
+    let copiesDrawn = 0;
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
+            if (copiesDrawn >= state.sheet.copies) {
+                break;
+            }
+            copiesDrawn++;
+            
             const x = startX_px + c * (photoW_px + gap_px);
             const y = startY_px + r * (photoH_px + gap_px);
             
@@ -1306,8 +1321,18 @@ function renderPrintSheet() {
         }
     }
     
-    const count = cols * rows;
+    const count = state.sheet.copies;
     el.sheetDimTag.innerText = `Layout Sheet: ${canvasW} x ${canvasH} px (${count} photos on ${paperW_mm}x${paperH_mm} mm sheet @ 300 DPI)`;
+}
+
+function updateCopiesSliderRange(maxCopies) {
+    if (!el.sliderCopies) return;
+    el.sliderCopies.max = maxCopies;
+    if (state.sheet.copies > maxCopies || state.sheet.copies <= 0) {
+        state.sheet.copies = maxCopies;
+    }
+    el.sliderCopies.value = state.sheet.copies;
+    el.copiesVal.innerText = state.sheet.copies;
 }
 
 // --- Downloads ---
