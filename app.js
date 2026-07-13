@@ -149,7 +149,8 @@ const el = {
     cropCanvas: document.getElementById('crop-canvas'),
     sheetCanvas: document.getElementById('sheet-canvas'),
     sheetDimTag: document.getElementById('sheet-dim-tag'),
-    toast: document.getElementById('toast')
+    toast: document.getElementById('toast'),
+    themeToggles: document.querySelectorAll('#theme-toggle-step-1, #theme-toggle-header')
 };
 
 // Canvas 2D contexts
@@ -428,8 +429,30 @@ function init() {
     el.btnDownloadSheet.addEventListener('click', downloadPrintSheet);
     el.btnPrintSheet.addEventListener('click', () => window.print());
 
+    // Load saved theme
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    document.body.className = `${savedTheme}-theme`;
+
+    // Theme Toggle click events
+    el.themeToggles.forEach(toggle => {
+        if (toggle) {
+            toggle.addEventListener('click', toggleTheme);
+        }
+    });
+
     // Show initial preset configuration
     setPreset('in');
+}
+
+function toggleTheme() {
+    const body = document.body;
+    if (body.classList.contains('dark-theme')) {
+        body.classList.replace('dark-theme', 'light-theme');
+        localStorage.setItem('theme', 'light');
+    } else {
+        body.classList.replace('light-theme', 'dark-theme');
+        localStorage.setItem('theme', 'dark');
+    }
 }
 
 // --- Navigation Flow (Wizard Steps) ---
