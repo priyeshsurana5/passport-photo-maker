@@ -1809,70 +1809,65 @@ function initPWA() {
         console.warn('PWA Manifest injection warning:', e);
     }
 
-    // 2. Register Service Worker dynamically via JS inline Blob code
+    // Register physical sw.js ServiceWorker for Android & Desktop Chrome PWA compatibility
     if ('serviceWorker' in navigator) {
-        try {
-            const swCode = `
-                const CACHE_NAME = 'passport-maker-pwa-v1';
-                self.addEventListener('install', (e) => {
-                    self.skipWaiting();
-                });
-                self.addEventListener('activate', (e) => {
-                    e.waitUntil(clients.claim());
-                });
-                self.addEventListener('fetch', (e) => {
-                    if (e.request.method !== 'GET') return;
-                    e.respondWith(
-                        fetch(e.request).catch(() => caches.match(e.request))
-                    );
-                });
-            `;
-            const swBlob = new Blob([swCode], { type: 'application/javascript' });
-            const swURL = URL.createObjectURL(swBlob);
-
-            navigator.serviceWorker.register(swURL).catch(err => {
-                console.log('PWA ServiceWorker registration fallback');
-            });
-        } catch (e) {
-            console.warn('ServiceWorker Blob warning:', e);
-        }
+        navigator.serviceWorker.register('./sw.js').then(reg => {
+            console.log('PWA Service Worker registered:', reg.scope);
+        }).catch(err => {
+            console.warn('PWA Service Worker registration notice:', err);
+        });
     }
 
     // 3. PWA Install Prompt Listener
     let deferredPrompt = null;
+    const btnLandingInstall = document.getElementById('btn-pwa-install-landing');
+
+    const triggerInstall = () => {
+        if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then((choice) => {
+                if (choice.outcome === 'accepted') {
+                    showToast('App installed successfully!');
+                }
+                deferredPrompt = null;
+            });
+        } else if (window.location.protocol === 'file:') {
+            showToast('PWA App ready! Deploy on web server (GitHub Pages/Netlify) or http:// localhost for native Android install.');
+        } else {
+            showToast('To install: open Chrome menu (⋮) -> click "Add to Home Screen" or "Install App".');
+        }
+    };
+
+    if (btnLandingInstall) {
+        btnLandingInstall.addEventListener('click', triggerInstall);
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredPrompt = e;
 
-        let btnInstall = document.getElementById('btn-pwa-install');
-        if (!btnInstall) {
-            btnInstall = document.createElement('button');
-            btnInstall.id = 'btn-pwa-install';
-            btnInstall.className = 'btn btn-crimson btn-sm';
-            btnInstall.innerHTML = `
+        if (btnLandingInstall) {
+            btnLandingInstall.classList.add('btn-crimson');
+            btnLandingInstall.classList.remove('btn-secondary');
+        }
+
+        let btnInstallHeader = document.getElementById('btn-pwa-install');
+        if (!btnInstallHeader) {
+            btnInstallHeader = document.createElement('button');
+            btnInstallHeader.id = 'btn-pwa-install';
+            btnInstallHeader.className = 'btn btn-crimson btn-sm';
+            btnInstallHeader.innerHTML = `
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
                 </svg>
                 Install App
             `;
-            
+            btnInstallHeader.onclick = triggerInstall;
+
             const headerRight = document.querySelector('.header-right');
             if (headerRight) {
-                headerRight.prepend(btnInstall);
+                headerRight.prepend(btnInstallHeader);
             }
-        }
-
-        if (btnInstall) {
-            btnInstall.style.display = 'inline-flex';
-            btnInstall.onclick = () => {
-                if (deferredPrompt) {
-                    deferredPrompt.prompt();
-                    deferredPrompt.userChoice.then(() => {
-                        deferredPrompt = null;
-                        btnInstall.style.display = 'none';
-                    });
-                }
-            };
         }
     });
 }
