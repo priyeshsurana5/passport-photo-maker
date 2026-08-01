@@ -1749,67 +1749,9 @@ window.addEventListener('DOMContentLoaded', () => {
     initPWA();
 });
 
-// --- Pure JavaScript PWA Registration & Install System ---
+// --- Progressive Web App (PWA) Registration System ---
 function initPWA() {
-    // 1. Inject Manifest dynamically via JS Blob
-    const manifestObj = {
-        name: "Surana E-Services | Passport Photo Maker",
-        short_name: "Passport Maker",
-        description: "Create, crop, edit, and print official passport size photos online.",
-        start_url: "./",
-        display: "standalone",
-        background_color: "#0b0f19",
-        theme_color: "#e11d48",
-        orientation: "any",
-        icons: [
-            {
-                src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`
-                    <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-                        <rect width="512" height="512" rx="100" fill="#e11d48"/>
-                        <circle cx="256" cy="200" r="80" fill="#ffffff"/>
-                        <path d="M120 400 c0 -80 60 -120 136 -120 s136 40 136 120 z" fill="#ffffff"/>
-                        <circle cx="360" cy="160" r="40" fill="#0f172a" stroke="#ffffff" stroke-width="8"/>
-                        <line x1="390" y1="130" x2="330" y2="190" stroke="#ffffff" stroke-width="8"/>
-                    </svg>
-                `),
-                sizes: "512x512",
-                type: "image/svg+xml",
-                purpose: "any maskable"
-            }
-        ]
-    };
-
-    try {
-        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
-        const manifestURL = URL.createObjectURL(manifestBlob);
-        
-        let linkManifest = document.querySelector('link[rel="manifest"]');
-        if (!linkManifest) {
-            linkManifest = document.createElement('link');
-            linkManifest.rel = 'manifest';
-            document.head.appendChild(linkManifest);
-        }
-        linkManifest.href = manifestURL;
-
-        // Inject Meta tags dynamically via JS
-        if (!document.querySelector('meta[name="theme-color"]')) {
-            const metaTheme = document.createElement('meta');
-            metaTheme.name = 'theme-color';
-            metaTheme.content = '#e11d48';
-            document.head.appendChild(metaTheme);
-        }
-
-        if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
-            const metaMobile = document.createElement('meta');
-            metaMobile.name = 'apple-mobile-web-app-capable';
-            metaMobile.content = 'yes';
-            document.head.appendChild(metaMobile);
-        }
-    } catch (e) {
-        console.warn('PWA Manifest injection warning:', e);
-    }
-
-    // Register physical sw.js ServiceWorker for Android & Desktop Chrome PWA compatibility
+    // 1. Register physical sw.js ServiceWorker for Android & Desktop Chrome PWA compatibility
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').then(reg => {
             console.log('PWA Service Worker registered:', reg.scope);
