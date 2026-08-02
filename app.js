@@ -177,6 +177,11 @@ let dragMoved = false;
 
 // --- Initialize Application Events ---
 function init() {
+    initPreloader();
+    // Initialize Department Links System
+    initDepartmentLinks();
+    initSidebarNav();
+
     // Clipboard Image Paste (CTRL+V)
     window.addEventListener('paste', handleClipboardPaste);
 
@@ -1724,10 +1729,34 @@ function hexToRgb(hex) {
 }
 
 function showToast(msg) {
-    el.toast.innerText = msg;
-    el.toast.classList.remove('hidden');
-    if (el.toast.timeoutId) clearTimeout(el.toast.timeoutId);
-    el.toast.timeoutId = setTimeout(() => el.toast.classList.add('hidden'), 3000);
+    const toastEl = (el && el.toast) ? el.toast : document.getElementById('toast');
+    if (!toastEl) return;
+
+    let iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
+
+    if (msg.includes('❌') || msg.includes('Error') || msg.includes('Failed') || msg.includes('Invalid')) {
+        iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
+    } else if (msg.includes('⭐') || msg.includes('Favorites')) {
+        iconSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+    }
+
+    const cleanMsg = msg.replace(/[❌⭐]/g, '').trim();
+
+    toastEl.innerHTML = `
+        <div class="toast-snackbar-body">
+            <div class="toast-icon-wrapper">${iconSvg}</div>
+            <span class="toast-message">${escapeHtml(cleanMsg)}</span>
+            <button type="button" class="toast-close-btn" title="Dismiss" onclick="document.getElementById('toast').classList.add('hidden')">&times;</button>
+        </div>
+        <div class="toast-progress-bar"></div>
+    `;
+
+    toastEl.classList.remove('hidden');
+
+    if (toastEl.timeoutId) clearTimeout(toastEl.timeoutId);
+    toastEl.timeoutId = setTimeout(() => {
+        toastEl.classList.add('hidden');
+    }, 3200);
 }
 
 function updatePrintOrientation(isLandscape) {
@@ -1813,3 +1842,657 @@ function initPWA() {
         }
     });
 }
+
+/// --- Vibhagiya Important Links Management System (Dashboard Cards & Auto-JSON Save) ---
+
+const DEPT_CATEGORIES = {
+    'Revenue Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>`,
+        desc: 'Official portals and services related to revenue and land records.',
+        themeColor: '#10b981',
+        bgColor: 'rgba(16, 185, 129, 0.1)',
+        borderColor: '#10b981'
+    },
+    'Education Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+        desc: 'Educational resources, portals and student services.',
+        themeColor: '#3b82f6',
+        bgColor: 'rgba(59, 130, 246, 0.1)',
+        borderColor: '#3b82f6'
+    },
+    'Police Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+        desc: 'Safety, security and police related services.',
+        themeColor: '#8b5cf6',
+        bgColor: 'rgba(139, 92, 246, 0.1)',
+        borderColor: '#8b5cf6'
+    },
+    'Health Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M12 9v6M9 12h6"/></svg>`,
+        desc: 'Health services, hospitals and public health information.',
+        themeColor: '#f97316',
+        bgColor: 'rgba(249, 115, 22, 0.1)',
+        borderColor: '#f97316'
+    },
+    'Transport Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="7.5" cy="15.5" r="1.5"/><circle cx="16.5" cy="15.5" r="1.5"/><path d="M3 11h18M7 6v5M17 6v5"/></svg>`,
+        desc: 'Vehicle registration, driving license and transport services.',
+        themeColor: '#14b8a6',
+        bgColor: 'rgba(20, 184, 166, 0.1)',
+        borderColor: '#14b8a6'
+    },
+    'Social Justice Department': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+        desc: 'Welfare schemes and services for citizens.',
+        themeColor: '#ef4444',
+        bgColor: 'rgba(239, 68, 68, 0.1)',
+        borderColor: '#ef4444'
+    },
+    'Vibhagiya Important Links': {
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`,
+        desc: 'All important departmental links and online services.',
+        themeColor: '#2563eb',
+        bgColor: 'rgba(37, 99, 235, 0.1)',
+        borderColor: '#2563eb'
+    }
+};
+
+const DEFAULT_DEPT_LINKS = [];
+
+let deptLinks = [];
+let searchQuery = '';
+let filterOnlyFavorites = false;
+
+// Strict URL Validation Engine
+function isValidUrl(urlStr) {
+    if (!urlStr || typeof urlStr !== 'string') return false;
+    let trimmed = urlStr.trim();
+    if (!trimmed) return false;
+    if (/\s/.test(trimmed)) return false; // URLs cannot contain spaces
+
+    let target = trimmed;
+    if (!/^https?:\/\//i.test(trimmed)) {
+        target = 'https://' + trimmed;
+    }
+
+    try {
+        const parsed = new URL(target);
+        const host = parsed.hostname;
+        if (!host) return false;
+        if (host === 'localhost') return true;
+
+        const parts = host.split('.');
+        if (parts.length < 2) return false;
+        return parts.every(part => /^[a-z0-9-]+$/i.test(part) && part.length > 0);
+    } catch (e) {
+        return false;
+    }
+}
+
+function formatUrl(urlStr) {
+    let trimmed = urlStr.trim();
+    if (!/^https?:\/\//i.test(trimmed)) {
+        return 'https://' + trimmed;
+    }
+    return trimmed;
+}
+
+async function loadDeptLinks() {
+    try {
+        const resp = await fetch('./department_links.json');
+        if (resp.ok) {
+            const text = await resp.text();
+            if (!text || text.trim() === '' || text.trim() === '[]') {
+                deptLinks = [];
+                localStorage.setItem('dept_links_json', JSON.stringify([]));
+                renderDeptLinks();
+                return;
+            }
+            const fileData = JSON.parse(text);
+            if (Array.isArray(fileData)) {
+                deptLinks = fileData.filter(item => item && item.name && isValidUrl(item.url)).map(item => ({
+                    id: item.id || Date.now().toString() + Math.random().toString(36).substring(2, 5),
+                    name: item.name.trim(),
+                    url: formatUrl(item.url),
+                    dept: item.dept || 'Vibhagiya Important Links',
+                    isFav: !!item.isFav
+                }));
+                localStorage.setItem('dept_links_json', JSON.stringify(deptLinks, null, 2));
+                renderDeptLinks();
+                return;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to load department_links.json file:', e);
+    }
+
+    try {
+        const stored = localStorage.getItem('dept_links_json');
+        if (stored !== null) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed)) {
+                deptLinks = parsed.filter(item => item && item.name && isValidUrl(item.url)).map(item => ({
+                    id: item.id || Date.now().toString() + Math.random().toString(36).substring(2, 5),
+                    name: item.name.trim(),
+                    url: formatUrl(item.url),
+                    dept: item.dept || 'Vibhagiya Important Links',
+                    isFav: !!item.isFav
+                }));
+                renderDeptLinks();
+                return;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to load stored department links:', e);
+    }
+
+    deptLinks = [];
+    localStorage.setItem('dept_links_json', JSON.stringify([]));
+    renderDeptLinks();
+}
+
+function saveDeptLinks(showToastNotice = true) {
+    try {
+        // AUTO UPDATE JSON IN LOCAL STORAGE
+        localStorage.setItem('dept_links_json', JSON.stringify(deptLinks, null, 2));
+        renderDeptLinks();
+        if (showToastNotice) {
+            showToast('Updated!');
+        }
+    } catch (e) {
+        console.error('Error saving department links:', e);
+        showToast('Failed to update links.');
+    }
+}
+
+function renderDeptLinks() {
+    const container = document.getElementById('vibhagiya-depts-list');
+    if (!container) return;
+
+    // Filter links by search query and favorite mode
+    const filtered = deptLinks.filter(link => {
+        if (filterOnlyFavorites && !link.isFav) return false;
+        if (!searchQuery) return true;
+        const q = searchQuery.toLowerCase();
+        return link.name.toLowerCase().includes(q) ||
+               link.url.toLowerCase().includes(q) ||
+               (link.dept && link.dept.toLowerCase().includes(q));
+    });
+
+    // Group links by department name
+    const grouped = {};
+    filtered.forEach(link => {
+        const deptName = link.dept || 'Vibhagiya Important Links';
+        if (!grouped[deptName]) grouped[deptName] = [];
+        grouped[deptName].push(link);
+    });
+
+    // Update Stats Numbers
+    const totalDeptsEl = document.getElementById('stat-total-depts');
+    const totalLinksEl = document.getElementById('stat-total-links');
+    const favoritesEl = document.getElementById('stat-favorites');
+    const recentEl = document.getElementById('stat-recent');
+
+    const favCount = deptLinks.filter(item => item.isFav).length;
+
+    if (totalDeptsEl) totalDeptsEl.innerText = Object.keys(grouped).length || 0;
+    if (totalLinksEl) totalLinksEl.innerText = filtered.length || 0;
+    if (favoritesEl) favoritesEl.innerText = favCount;
+    if (recentEl) recentEl.innerText = Math.min(5, deptLinks.length);
+
+    container.innerHTML = '';
+    if (filtered.length === 0) {
+        container.innerHTML = `
+            <div class="empty-vibhagiya-box">
+                <div class="empty-icon-ring">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                    </svg>
+                </div>
+                <h3 class="empty-title">${filterOnlyFavorites ? 'No Favorite Links Saved' : 'No Department Links Added Yet'}</h3>
+                <p class="empty-subtitle">${filterOnlyFavorites ? 'Click the star icon ⭐ on any link to save it to your favorites list.' : 'Enter a Link Name & URL in the top form above to add your first department link.'}</p>
+            </div>
+        `;
+        return;
+    }
+
+    // Unique Department Keys
+    const deptKeys = Array.from(new Set([
+        'Revenue Department',
+        'Education Department',
+        'Police Department',
+        'Health Department',
+        'Transport Department',
+        'Social Justice Department',
+        'Vibhagiya Important Links',
+        ...Object.keys(grouped)
+    ]));
+
+    deptKeys.forEach(deptName => {
+        const links = grouped[deptName];
+        if (!links || links.length === 0) return;
+
+        const catMeta = DEPT_CATEGORIES[deptName] || {
+            icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`,
+            desc: 'Departmental online portals and citizen services.',
+            themeColor: '#e11d48',
+            bgColor: 'rgba(225, 29, 72, 0.1)',
+            borderColor: '#e11d48'
+        };
+
+        const card = document.createElement('div');
+        card.className = 'dept-block-card';
+        card.style.borderLeftColor = catMeta.borderColor;
+
+        let linksHtml = '';
+        links.forEach(link => {
+            const isFav = !!link.isFav;
+            const favIcon = isFav ?
+                `<svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="#f59e0b" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>` :
+                `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+
+            linksHtml += `
+                <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="vibhagiya-link-btn" title="${escapeHtml(link.name)} (${escapeHtml(link.url)})">
+                    <div class="link-btn-content">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${catMeta.themeColor}" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="2" y1="12" x2="22" y2="12"></line>
+                            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                        </svg>
+                        <span class="link-btn-title">${escapeHtml(link.name)}</span>
+                    </div>
+                    <div class="link-actions-right">
+                        <button type="button" class="btn-fav-vibhagiya-link ${isFav ? 'is-fav' : ''}" data-id="${link.id}" title="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}">
+                            ${favIcon}
+                        </button>
+                        <button type="button" class="btn-edit-vibhagiya-link" data-id="${link.id}" title="Edit link">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                            </svg>
+                        </button>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="link-ext-icon">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                            <polyline points="15 3 21 3 21 9"></polyline>
+                            <line x1="10" y1="14" x2="21" y2="3"></line>
+                        </svg>
+                        <button type="button" class="btn-del-vibhagiya-link" data-id="${link.id}" title="Delete link">&times;</button>
+                    </div>
+                </a>
+            `;
+        });
+
+        card.innerHTML = `
+            <div class="dept-info-col">
+                <div class="dept-avatar-badge" style="background: ${catMeta.bgColor}; color: ${catMeta.themeColor};">
+                    ${catMeta.icon}
+                </div>
+                <div class="dept-text-group">
+                    <h3 class="dept-title">${escapeHtml(deptName)}</h3>
+                    <p class="dept-description">${escapeHtml(catMeta.desc)}</p>
+                </div>
+            </div>
+            <div class="dept-links-grid">
+                ${linksHtml}
+            </div>
+        `;
+
+        // Favorite button listener
+        const favBtns = card.querySelectorAll('.btn-fav-vibhagiya-link');
+        favBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const linkId = btn.getAttribute('data-id');
+                toggleFavoriteLink(linkId);
+            });
+        });
+
+        // Edit button listener
+        const editBtns = card.querySelectorAll('.btn-edit-vibhagiya-link');
+        editBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const linkId = btn.getAttribute('data-id');
+                openEditLinkModal(linkId);
+            });
+        });
+
+        // Delete button listener
+        const delBtns = card.querySelectorAll('.btn-del-vibhagiya-link');
+        delBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const linkId = btn.getAttribute('data-id');
+                deleteDeptLink(linkId);
+            });
+        });
+
+        container.appendChild(card);
+    });
+}
+
+function toggleFavoriteLink(id) {
+    const link = deptLinks.find(item => item.id === id);
+    if (!link) return;
+    link.isFav = !link.isFav;
+    saveDeptLinks(true);
+    showToast(link.isFav ? `⭐ Added "${link.name}" to Favorites!` : `Removed "${link.name}" from Favorites`);
+}
+
+function openEditLinkModal(id) {
+    const link = deptLinks.find(item => item.id === id);
+    if (!link) return;
+    const modal = document.getElementById('modal-edit-link');
+    const idInput = document.getElementById('edit-link-id');
+    const nameInput = document.getElementById('edit-link-name');
+    const urlInput = document.getElementById('edit-link-url');
+    const urlError = document.getElementById('edit-url-error');
+
+    if (idInput) idInput.value = link.id;
+    if (nameInput) nameInput.value = link.name;
+    if (urlInput) urlInput.value = link.url;
+    if (urlError) urlError.classList.add('hidden');
+
+    if (modal) showModal(modal);
+}
+
+function initEditLinkModal() {
+    const modal = document.getElementById('modal-edit-link');
+    const form = document.getElementById('form-edit-dept-link');
+    const btnClose = document.getElementById('btn-close-edit-modal');
+    const btnCancel = document.getElementById('btn-cancel-edit-modal');
+    const urlInput = document.getElementById('edit-link-url');
+    const urlError = document.getElementById('edit-url-error');
+
+    const closeModal = () => {
+        if (modal) hideModal(modal);
+    };
+
+    if (btnClose) btnClose.addEventListener('click', closeModal);
+    if (btnCancel) btnCancel.addEventListener('click', closeModal);
+
+    if (urlInput) {
+        urlInput.addEventListener('input', () => {
+            const val = urlInput.value.trim();
+            if (val && !isValidUrl(val)) {
+                if (urlError) urlError.classList.remove('hidden');
+            } else {
+                if (urlError) urlError.classList.add('hidden');
+            }
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const idVal = document.getElementById('edit-link-id').value;
+            const nameVal = document.getElementById('edit-link-name').value.trim();
+            const urlVal = document.getElementById('edit-link-url').value.trim();
+            const deptVal = document.getElementById('edit-link-dept').value;
+
+            if (!nameVal) {
+                showToast('Please enter link name');
+                return;
+            }
+
+            if (!isValidUrl(urlVal)) {
+                if (urlError) urlError.classList.remove('hidden');
+                showToast('❌ Invalid URL!');
+                return;
+            }
+
+            const targetLink = deptLinks.find(item => item.id === idVal);
+            if (targetLink) {
+                targetLink.name = nameVal;
+                targetLink.url = formatUrl(urlVal);
+                saveDeptLinks(true);
+                showToast('Updated link details!');
+                closeModal();
+            }
+        });
+    }
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+function deleteDeptLink(id) {
+    const link = deptLinks.find(item => item.id === id);
+    if (!link) return;
+    deptLinks = deptLinks.filter(item => item.id !== id);
+    saveDeptLinks(true);
+}
+
+function initDepartmentLinks() {
+    loadDeptLinks();
+    initEditLinkModal();
+    renderDeptLinks();
+
+    const form = document.getElementById('top-dept-form');
+    const nameInput = document.getElementById('dept-input-name');
+    const urlInput = document.getElementById('dept-input-url');
+    const urlError = document.getElementById('top-url-error');
+    const searchInput = document.getElementById('vibhagiya-search-input');
+    const btnClearAll = document.getElementById('btn-clear-all-links');
+
+    if (btnClearAll) {
+        btnClearAll.addEventListener('click', () => {
+            if (deptLinks.length === 0) {
+                showToast('Already empty!');
+                return;
+            }
+            if (confirm('Are you sure you want to clear all department links?')) {
+                deptLinks = [];
+                saveDeptLinks(true);
+                showToast('Cleared all department links.');
+            }
+        });
+    }
+
+    // Live search filter listener
+    if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value.trim();
+            renderDeptLinks();
+        });
+    }
+
+    // Live URL validation check
+    if (urlInput) {
+        urlInput.addEventListener('input', () => {
+            const val = urlInput.value.trim();
+            if (val && !isValidUrl(val)) {
+                if (urlError) urlError.classList.remove('hidden');
+            } else {
+                if (urlError) urlError.classList.add('hidden');
+            }
+        });
+    }
+
+    // Add Link Form Submission (Name & URL Only)
+    if (form) {
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const nameVal = nameInput ? nameInput.value.trim() : '';
+            const urlVal = urlInput ? urlInput.value.trim() : '';
+
+            if (!nameVal) {
+                showToast('Please enter Department Name.');
+                if (nameInput) nameInput.focus();
+                return;
+            }
+
+            // Strict URL validation
+            if (!isValidUrl(urlVal)) {
+                if (urlError) urlError.classList.remove('hidden');
+                if (urlInput) urlInput.focus();
+                showToast('❌ Invalid URL! Enter a valid URL like passportindia.gov.in');
+                return;
+            } else {
+                if (urlError) urlError.classList.add('hidden');
+            }
+
+            const formatted = formatUrl(urlVal);
+
+            const newLink = {
+                id: Date.now().toString(),
+                name: nameVal,
+                url: formatted,
+                dept: 'Vibhagiya Important Links',
+                isFav: false
+            };
+
+            deptLinks.unshift(newLink);
+
+            // AUTO UPDATE JSON IN LOCAL STORAGE
+            saveDeptLinks(true);
+
+            if (nameInput) nameInput.value = '';
+            if (urlInput) urlInput.value = '';
+            if (urlError) urlError.classList.add('hidden');
+        });
+    }
+}
+
+// --- Sidebar Navigation Event Handlers ---
+function initSidebarNav() {
+    const navHome = document.getElementById('nav-item-home');
+    const navPhotoMaker = document.getElementById('nav-item-photomaker');
+    const navAllDepts = document.getElementById('nav-item-alldepts');
+    const navFavorites = document.getElementById('nav-item-favorites');
+    const navAbout = document.getElementById('nav-item-about');
+
+    const navItems = [navHome, navPhotoMaker, navAllDepts, navFavorites, navAbout];
+
+    const setActiveNav = (activeItem) => {
+        navItems.forEach(item => {
+            if (item) item.classList.remove('active');
+        });
+        if (activeItem) activeItem.classList.add('active');
+    };
+
+    // Home / Vibhagiya Links
+    if (navHome) {
+        navHome.addEventListener('click', () => {
+            setActiveNav(navHome);
+            filterOnlyFavorites = false;
+            goToStep(1);
+            renderDeptLinks();
+            const portal = document.getElementById('vibhagiya-portal-container');
+            if (portal) portal.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+    // Passport Photo Maker
+    if (navPhotoMaker) {
+        navPhotoMaker.addEventListener('click', () => {
+            setActiveNav(navPhotoMaker);
+            goToStep(1);
+            const dropZone = document.getElementById('drop-zone');
+            if (dropZone) dropZone.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+    // All Departments
+    if (navAllDepts) {
+        navAllDepts.addEventListener('click', () => {
+            setActiveNav(navAllDepts);
+            filterOnlyFavorites = false;
+            goToStep(1);
+            renderDeptLinks();
+            const deptsList = document.getElementById('vibhagiya-depts-list');
+            if (deptsList) deptsList.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+
+    // Favorites
+    if (navFavorites) {
+        navFavorites.addEventListener('click', () => {
+            setActiveNav(navFavorites);
+            filterOnlyFavorites = true;
+            goToStep(1);
+            renderDeptLinks();
+            showToast('Showing your favorite department links!');
+        });
+    }
+
+    // About / Guidelines Modal
+    if (navAbout) {
+        navAbout.addEventListener('click', () => {
+            setActiveNav(navAbout);
+            if (el.helpModal) showModal(el.helpModal);
+        });
+    }
+
+    // Custom Brand Title LocalStorage Persistence
+    const brandTextEl = document.getElementById('nav-brand-text');
+    if (brandTextEl) {
+        const savedBrand = localStorage.getItem('app_brand_name');
+        if (savedBrand) {
+            brandTextEl.innerText = savedBrand;
+        }
+
+        const saveBrand = () => {
+            const val = brandTextEl.innerText.trim();
+            if (val) {
+                localStorage.setItem('app_brand_name', val);
+            }
+        };
+
+        brandTextEl.addEventListener('blur', saveBrand);
+        brandTextEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                brandTextEl.blur();
+                saveBrand();
+                showToast('Updated brand title!');
+            }
+        });
+    }
+}
+
+// --- Surana E-Services Preloader Controller ---
+function initPreloader() {
+    const preloader = document.getElementById('preloader-overlay');
+    const progressBar = document.getElementById('preloader-progress-bar');
+    const statusText = document.getElementById('preloader-status');
+
+    if (!preloader) return;
+
+    let progress = 0;
+    const interval = setInterval(() => {
+        progress += Math.floor(Math.random() * 18) + 12;
+        if (progress >= 100) {
+            progress = 100;
+            clearInterval(interval);
+            if (progressBar) progressBar.style.width = '100%';
+            if (statusText) statusText.innerText = 'Ready!';
+
+            setTimeout(() => {
+                preloader.classList.add('fade-out');
+                setTimeout(() => {
+                    if (preloader.parentNode) preloader.parentNode.removeChild(preloader);
+                }, 600);
+            }, 300);
+        } else {
+            if (progressBar) progressBar.style.width = progress + '%';
+            if (statusText) {
+                if (progress > 60) statusText.innerText = 'Loading Passport Studio...';
+                else if (progress > 30) statusText.innerText = 'Loading Department Portals...';
+            }
+        }
+    }, 90);
+}
+
+

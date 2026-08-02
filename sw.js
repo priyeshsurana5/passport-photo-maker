@@ -1,4 +1,4 @@
-const CACHE_NAME = 'passport-photo-maker-v1';
+const CACHE_NAME = 'passport-photo-maker-v2';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
     self.skipWaiting();
 });
 
-// Activate Event
+// Activate Event - purge old caches
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys().then((keys) => {
@@ -34,15 +34,12 @@ self.addEventListener('activate', (event) => {
     self.clients.claim();
 });
 
-// Fetch Event (Offline support)
+// Network-First Strategy so updates on GitHub Pages load instantly
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            if (cachedResponse) {
-                return cachedResponse;
-            }
-            return fetch(event.request).then((networkResponse) => {
+        fetch(event.request)
+            .then((networkResponse) => {
                 if (networkResponse && networkResponse.status === 200) {
                     const responseClone = networkResponse.clone();
                     caches.open(CACHE_NAME).then((cache) => {
@@ -50,11 +47,11 @@ self.addEventListener('fetch', (event) => {
                     });
                 }
                 return networkResponse;
-            }).catch(() => {
-                if (event.request.mode === 'navigate') {
-                    return caches.match('./index.html');
-                }
-            });
-        })
+            })
+            .catch(() => {
+                return caches.match(event.request).then((cached) => {
+                    return cached || caches.match('./index.html');
+                });
+            })
     );
 });
