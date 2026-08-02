@@ -180,6 +180,7 @@ function init() {
     initPreloader();
     // Initialize Department Links System
     initDepartmentLinks();
+    initCompressor();
     initSidebarNav();
 
     // Clipboard Image Paste (CTRL+V)
@@ -471,11 +472,11 @@ function toggleTheme() {
 
 // --- Navigation Flow (Wizard Steps) ---
 function goToStep(stepNum) {
-    if (stepNum === 'calculator') {
+    if (stepNum === 'calculator' || stepNum === 'compressor') {
         const views = document.querySelectorAll('.workspace-view');
         views.forEach(v => v.classList.remove('active'));
-        const calcView = document.getElementById('view-calculator');
-        if (calcView) calcView.classList.add('active');
+        const targetView = document.getElementById('view-' + stepNum);
+        if (targetView) targetView.classList.add('active');
         el.editorHeader.classList.add('hidden');
         return;
     }
@@ -2448,6 +2449,15 @@ function initSidebarNav() {
         });
     }
 
+    // KB Reducer / Compressor Navigation
+    const navCompressor = document.getElementById('nav-item-compressor');
+    if (navCompressor) {
+        navCompressor.addEventListener('click', () => {
+            setActiveNav(navCompressor);
+            goToStep('compressor');
+        });
+    }
+
     // About / Guidelines Modal
     if (navAbout) {
         navAbout.addEventListener('click', () => {
@@ -2664,5 +2674,199 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'Backspace') calcBackspace();
     else if (e.key === 'Escape') calcClearAll();
 });
+
+// --- Image Compressor Engine ---
+let compOriginalFile = null;
+let compOriginalImg = null;
+let compCompressedBlob = null;
+
+function initCompressor() {
+    const fileInput = document.getElementById('compressor-file-input');
+    const dropZone = document.getElementById('compressor-drop-zone');
+    const qualityRange = document.getElementById('compressor-quality-range');
+    const scaleRange = document.getElementById('compressor-scale-range');
+    const btnDownload = document.getElementById('btn-download-compressed');
+
+    if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleCompressorImage(e.target.files[0]);
+            }
+        });
+    }
+
+    if (dropZone) {
+        ['dragenter', 'dragover'].forEach(evtName => {
+            dropZone.addEventListener(evtName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(evtName => {
+            dropZone.addEventListener(evtName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleCompressorImage(e.dataTransfer.files[0]);
+            }
+        });
+    }
+
+    if (qualityRange) {
+        qualityRange.addEventListener('input', (e) => {
+            const qVal = document.getElementById('compressor-quality-val');
+            if (qVal) qVal.innerText = e.target.value + '%';
+            runManualCompression();
+        });
+    }
+
+    if (scaleRange) {
+        scaleRange.addEventListener('input', (e) => {
+            const sVal = document.getElementById('compressor-scale-val');
+            if (sVal) sVal.innerText = e.target.value + '%';
+            runManualCompression();
+        });
+    }
+
+    if (btnDownload) {
+        btnDownload.addEventListener('click', downloadCompressedImage);
+    }
+}
+
+function handleCompressorImage(file) {
+    if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file.');
+        return;
+    }
+
+    compOriginalFile = file;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            compOriginalImg = img;
+            document.getElementById('compressor-orig-preview').src = e.target.result;
+            const origKb = (file.size / 1024).toFixed(1);
+            document.getElementById('compressor-orig-size').innerText = origKb + ' KB';
+
+            document.getElementById('compressor-controls-box').classList.remove('hidden');
+            document.getElementById('compressor-preview-box').classList.remove('hidden');
+
+            compressToTargetKB(50);
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function compressToTargetKB(targetKB) {
+    if (!compOriginalImg) return;
+
+    // Update active preset button highlight
+    const presetBtns = document.querySelectorAll('.preset-btn-target');
+    presetBtns.forEach(btn => btn.classList.remove('active'));
+    const matchedBtn = Array.from(presetBtns).find(btn => btn.innerText.includes(targetKB + ' KB'));
+    if (matchedBtn) matchedBtn.classList.add('active');
+
+    // Binary search compression quality
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let quality = 0.9;
+    let scale = 1.0;
+    let iterations = 0;
+
+    const attemptCompress = () => {
+        const w = Math.round(compOriginalImg.width * scale);
+        const h = Math.round(compOriginalImg.height * scale);
+        canvas.width = w;
+        canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(compOriginalImg, 0, 0, w, h);
+
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            const sizeKB = blob.size / 1024;
+
+            if (sizeKB <= targetKB || (quality <= 0.08 && scale <= 0.2) || iterations >= 15) {
+                // Done! Update UI
+                compCompressedBlob = blob;
+                const compUrl = URL.createObjectURL(blob);
+                document.getElementById('compressor-comp-preview').src = compUrl;
+                document.getElementById('compressor-comp-size').innerText = sizeKB.toFixed(1) + ' KB';
+
+                // Sync sliders
+                document.getElementById('compressor-quality-range').value = Math.round(quality * 100);
+                document.getElementById('compressor-quality-val').innerText = Math.round(quality * 100) + '%';
+                document.getElementById('compressor-scale-range').value = Math.round(scale * 100);
+                document.getElementById('compressor-scale-val').innerText = Math.round(scale * 100) + '%';
+
+                const origKb = compOriginalFile.size / 1024;
+                const savedPercent = Math.max(0, (((origKb - sizeKB) / origKb) * 100)).toFixed(1);
+                document.getElementById('comp-saved-badge').innerText = `Saved ${savedPercent}% (Reduced to ${sizeKB.toFixed(1)} KB)`;
+
+                showToast(`Compressed to ${sizeKB.toFixed(1)} KB (Target: Under ${targetKB}KB)`);
+            } else {
+                iterations++;
+                if (quality > 0.15) {
+                    quality -= 0.12;
+                } else {
+                    scale -= 0.15;
+                    quality = 0.7;
+                }
+                attemptCompress();
+            }
+        }, 'image/jpeg', quality);
+    };
+
+    attemptCompress();
+}
+
+function runManualCompression() {
+    if (!compOriginalImg) return;
+
+    const quality = parseInt(document.getElementById('compressor-quality-range').value) / 100;
+    const scale = parseInt(document.getElementById('compressor-scale-range').value) / 100;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const w = Math.round(compOriginalImg.width * scale);
+    const h = Math.round(compOriginalImg.height * scale);
+    canvas.width = w;
+    canvas.height = h;
+    ctx.drawImage(compOriginalImg, 0, 0, w, h);
+
+    canvas.toBlob((blob) => {
+        if (!blob) return;
+        compCompressedBlob = blob;
+        const sizeKB = blob.size / 1024;
+        const compUrl = URL.createObjectURL(blob);
+        document.getElementById('compressor-comp-preview').src = compUrl;
+        document.getElementById('compressor-comp-size').innerText = sizeKB.toFixed(1) + ' KB';
+
+        const origKb = compOriginalFile.size / 1024;
+        const savedPercent = Math.max(0, (((origKb - sizeKB) / origKb) * 100)).toFixed(1);
+        document.getElementById('comp-saved-badge').innerText = `Saved ${savedPercent}% (Size: ${sizeKB.toFixed(1)} KB)`;
+    }, 'image/jpeg', quality);
+}
+
+function downloadCompressedImage() {
+    if (!compCompressedBlob) {
+        showToast('No compressed image to download.');
+        return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(compCompressedBlob);
+    const sizeKB = Math.round(compCompressedBlob.size / 1024);
+    a.download = `compressed_photo_${sizeKB}kb.jpg`;
+    a.click();
+    showToast(`Downloaded compressed photo (${sizeKB} KB)!`);
+}
 
 
