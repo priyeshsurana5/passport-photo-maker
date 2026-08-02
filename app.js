@@ -471,10 +471,22 @@ function toggleTheme() {
 
 // --- Navigation Flow (Wizard Steps) ---
 function goToStep(stepNum) {
-    if (stepNum > 1 && !state.imageLoaded) {
+    if (stepNum === 'calculator') {
+        const views = document.querySelectorAll('.workspace-view');
+        views.forEach(v => v.classList.remove('active'));
+        const calcView = document.getElementById('view-calculator');
+        if (calcView) calcView.classList.add('active');
+        el.editorHeader.classList.add('hidden');
+        return;
+    }
+
+    if (typeof stepNum === 'number' && stepNum > 1 && !state.imageLoaded) {
         showToast('Please upload or paste a photo first.');
         return;
     }
+
+    const calcView = document.getElementById('view-calculator');
+    if (calcView) calcView.classList.remove('active');
 
     state.currentStep = stepNum;
 
@@ -2427,6 +2439,15 @@ function initSidebarNav() {
         });
     }
 
+    // Calculator Navigation
+    const navCalc = document.getElementById('nav-item-calculator');
+    if (navCalc) {
+        navCalc.addEventListener('click', () => {
+            setActiveNav(navCalc);
+            goToStep('calculator');
+        });
+    }
+
     // About / Guidelines Modal
     if (navAbout) {
         navAbout.addEventListener('click', () => {
@@ -2494,5 +2515,154 @@ function initPreloader() {
         }
     }, 90);
 }
+
+// --- Smart Calculator Engine ---
+let calcVal = '0';
+let calcExpr = '';
+let calcNewNumState = true;
+let calcHistory = [];
+
+function calcUpdateDisplay() {
+    const valEl = document.getElementById('calc-current-val');
+    const exprEl = document.getElementById('calc-history-expr');
+
+    if (valEl) valEl.innerText = calcVal;
+    if (exprEl) exprEl.innerHTML = calcExpr || '&nbsp;';
+}
+
+function calcAppendNum(numStr) {
+    if (calcNewNumState) {
+        calcVal = (numStr === '.' ? '0.' : numStr);
+        calcNewNumState = false;
+    } else {
+        if (numStr === '.' && calcVal.includes('.')) return;
+        calcVal += numStr;
+    }
+    calcUpdateDisplay();
+}
+
+function calcAppendOp(op) {
+    const symbols = { '/': '÷', '*': '×', '-': '−', '+': '+' };
+    if (!calcNewNumState) {
+        calcExpr += ` ${calcVal} ${symbols[op] || op}`;
+        calcNewNumState = true;
+    } else if (calcExpr) {
+        calcExpr = calcExpr.trim().slice(0, -1) + ` ${symbols[op] || op}`;
+    }
+    calcUpdateDisplay();
+}
+
+function calcCalculate() {
+    if (!calcExpr) return;
+    try {
+        const fullExpr = calcExpr + ' ' + calcVal;
+        const evalExpr = fullExpr.replace(/÷/g, '/').replace(/×/g, '*').replace(/−/g, '-');
+        const result = Function(`'use strict'; return (${evalExpr})`)();
+
+        if (isNaN(result) || !isFinite(result)) {
+            calcVal = 'Error';
+        } else {
+            const formattedRes = Number(result.toFixed(4)).toString();
+            calcHistory.unshift({ expr: fullExpr, res: formattedRes });
+            if (calcHistory.length > 10) calcHistory.pop();
+            calcRenderHistory();
+
+            calcVal = formattedRes;
+            calcExpr = '';
+            calcNewNumState = true;
+        }
+    } catch (e) {
+        calcVal = 'Error';
+    }
+    calcUpdateDisplay();
+}
+
+function calcClearAll() {
+    calcVal = '0';
+    calcExpr = '';
+    calcNewNumState = true;
+    calcUpdateDisplay();
+}
+
+function calcBackspace() {
+    if (calcNewNumState) return;
+    if (calcVal.length > 1) {
+        calcVal = calcVal.slice(0, -1);
+    } else {
+        calcVal = '0';
+        calcNewNumState = true;
+    }
+    calcUpdateDisplay();
+}
+
+function calcToggleSign() {
+    if (calcVal === '0') return;
+    if (calcVal.startsWith('-')) {
+        calcVal = calcVal.substring(1);
+    } else {
+        calcVal = '-' + calcVal;
+    }
+    calcUpdateDisplay();
+}
+
+function calcAppendPreset(amount) {
+    calcVal = amount.toString();
+    calcNewNumState = true;
+    calcUpdateDisplay();
+    showToast(`Set rate to ₹${amount}`);
+}
+
+function calcApplyDiscount(percent) {
+    const num = parseFloat(calcVal);
+    if (!isNaN(num)) {
+        const discounted = num * (1 - percent / 100);
+        calcVal = Number(discounted.toFixed(2)).toString();
+        calcNewNumState = true;
+        calcUpdateDisplay();
+        showToast(`Applied ${percent}% discount!`);
+    }
+}
+
+function calcRenderHistory() {
+    const listEl = document.getElementById('calc-history-list');
+    if (!listEl) return;
+
+    if (calcHistory.length === 0) {
+        listEl.innerHTML = `<div class="empty-history-msg">No calculations yet</div>`;
+        return;
+    }
+
+    listEl.innerHTML = calcHistory.map(item => `
+        <div class="history-item" onclick="calcVal='${item.res}';calcNewNumState=true;calcUpdateDisplay();">
+            <span class="history-expr">${escapeHtml(item.expr)} =</span>
+            <span class="history-res">${escapeHtml(item.res)}</span>
+        </div>
+    `).join('');
+}
+
+function calcClearHistory() {
+    calcHistory = [];
+    calcRenderHistory();
+    showToast('Cleared history.');
+}
+
+// Global Keyboard Listener for Calculator
+window.addEventListener('keydown', (e) => {
+    const calcView = document.getElementById('view-calculator');
+    if (!calcView || !calcView.classList.contains('active')) return;
+
+    // Ignore if user is typing in an input
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+    if (e.key >= '0' && e.key <= '9') calcAppendNum(e.key);
+    else if (e.key === '.') calcAppendNum('.');
+    else if (e.key === '+') calcAppendOp('+');
+    else if (e.key === '-') calcAppendOp('-');
+    else if (e.key === '*') calcAppendOp('*');
+    else if (e.key === '/') { e.preventDefault(); calcAppendOp('/'); }
+    else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); calcCalculate(); }
+    else if (e.key === 'Backspace') calcBackspace();
+    else if (e.key === 'Escape') calcClearAll();
+});
 
 

@@ -33,11 +33,11 @@
                 </div>
             </div>
             <h2 class="preloader-brand-title">Surana E-Services</h2>
-            <p class="preloader-tagline">Digital Portal & Passport Studio</p>
+            <p class="preloader-tagline">Digital Portal & Passport Studio <span style="opacity: 0.8; font-size: 0.75rem;">v3.0.0</span></p>
             <div class="preloader-progress-container">
                 <div class="preloader-progress-bar" id="preloader-progress-bar"></div>
             </div>
-            <span class="preloader-status" id="preloader-status">Loading services...</span>
+            <span class="preloader-status" id="preloader-status">Loading services v3.0.0...</span>
         </div>
     </div>
 
@@ -101,6 +101,16 @@
                     <span>Favorites</span>
                 </button>
 
+                <button class="nav-item" id="nav-item-calculator" title="Smart Calculator">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+                        <line x1="8" y1="6" x2="16" y2="6"></line>
+                        <line x1="16" y1="14" x2="16" y2="18"></line>
+                        <path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01"></path>
+                    </svg>
+                    <span>Calculator</span>
+                </button>
+
                 <button class="nav-item" id="nav-item-about" title="About & Guidelines">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="10"></circle>
@@ -112,6 +122,7 @@
             </nav>
 
             <div class="nav-sidebar-footer">
+                <span class="app-version-tag">v3.0.0</span>
                 <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.12">
                     <path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"></path>
                 </svg>
@@ -640,6 +651,94 @@
                             <canvas id="sheet-canvas"></canvas>
                         </div>
                         <div class="canvas-dimensions-tag" id="sheet-dim-tag">1200 x 1800 px (300 DPI)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calculator View -->
+            <div class="workspace-view" id="view-calculator">
+                <div class="calculator-portal-container">
+                    <div class="calculator-header-row">
+                        <div class="calculator-title-group">
+                            <h2 class="calculator-main-title">Smart Digital Calculator</h2>
+                            <p class="calculator-sub-title">Quick calculations for photo copies, printing rates & general math</p>
+                        </div>
+                        <div class="calc-version-badge">v3.0.0 Pro</div>
+                    </div>
+
+                    <div class="calculator-main-grid">
+                        <!-- Left: Calculator Device -->
+                        <div class="calc-device-card">
+                            <!-- Display Screen -->
+                            <div class="calc-screen">
+                                <div class="calc-history-expr" id="calc-history-expr">&nbsp;</div>
+                                <div class="calc-current-val" id="calc-current-val">0</div>
+                            </div>
+
+                            <!-- Preset Quick Buttons Bar -->
+                            <div class="calc-quick-presets">
+                                <button type="button" class="preset-pill" onclick="calcAppendPreset(50)">₹50 (8 Photos)</button>
+                                <button type="button" class="preset-pill" onclick="calcAppendPreset(70)">₹70 (12 Photos)</button>
+                                <button type="button" class="preset-pill" onclick="calcAppendPreset(150)">₹150 (30 Photos)</button>
+                                <button type="button" class="preset-pill" onclick="calcApplyDiscount(10)">-10% Off</button>
+                            </div>
+
+                            <!-- Calculator Keypad Grid -->
+                            <div class="calc-keypad">
+                                <button class="calc-btn btn-func" onclick="calcClearAll()">AC</button>
+                                <button class="calc-btn btn-func" onclick="calcBackspace()">⌫</button>
+                                <button class="calc-btn btn-func" onclick="calcToggleSign()">±</button>
+                                <button class="calc-btn btn-operator" onclick="calcAppendOp('/')">÷</button>
+
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('7')">7</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('8')">8</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('9')">9</button>
+                                <button class="calc-btn btn-operator" onclick="calcAppendOp('*')">×</button>
+
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('4')">4</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('5')">5</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('6')">6</button>
+                                <button class="calc-btn btn-operator" onclick="calcAppendOp('-')">−</button>
+
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('1')">1</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('2')">2</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('3')">3</button>
+                                <button class="calc-btn btn-operator" onclick="calcAppendOp('+')">+</button>
+
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('0')">0</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('00')">00</button>
+                                <button class="calc-btn btn-num" onclick="calcAppendNum('.')">.</button>
+                                <button class="calc-btn btn-equals" onclick="calcCalculate()">=</button>
+                            </div>
+                        </div>
+
+                        <!-- Right: Calculation History & Photo Estimator -->
+                        <div class="calc-sidebar-card">
+                            <div class="history-card-header">
+                                <h3>
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <polyline points="12 6 12 12 16 14"></polyline>
+                                    </svg>
+                                    Recent Calculations
+                                </h3>
+                                <button type="button" class="btn-clear-history" onclick="calcClearHistory()">Clear</button>
+                            </div>
+
+                            <div class="calc-history-list" id="calc-history-list">
+                                <div class="empty-history-msg">No calculations yet</div>
+                            </div>
+
+                            <!-- Photo Printing Rate Reference Card -->
+                            <div class="rate-reference-card">
+                                <h4>💡 Quick Price Guide</h4>
+                                <ul class="rate-list">
+                                    <li><span>4x6 Sheet (8 Copies)</span> <strong>₹50 - ₹70</strong></li>
+                                    <li><span>5x7 Sheet (12 Copies)</span> <strong>₹80 - ₹100</strong></li>
+                                    <li><span>A4 Sheet (30 Copies)</span> <strong>₹150 - ₹200</strong></li>
+                                </ul>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
